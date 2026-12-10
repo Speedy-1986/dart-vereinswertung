@@ -1,0 +1,12 @@
+{
+  "name": "dart-club-frontend",
+  "version": "1.0.0",
+  "description": "Weboberfläche für Dart Spielstände und Rankings",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

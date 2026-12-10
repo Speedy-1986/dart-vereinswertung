@@ -1,0 +1,44 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { validateLive } = require('../src/live');
+function payload() {
+  return { clientId: 'tablet', runId: 'leg', revision: 1, status: 'active', snapshot: {
+    rounds: [{ games: [1], players: [{ memberId: 1 }] }],
+    scoring: { boardId: 1, liveRunId: 'leg', roundIndex: 0, legIndex: 0, target: 501,
+      currentPlayerIndex: 0, players: [{ memberId: 1, remaining: 475, thrownDarts: 3, visits: [] }] }
+  } };
+}
+test('Valid live snapshot can be stored', () => assert.equal(validateLive(1, payload()).revision, 1));
+test('Wrong board, impossible score, duplicate players, invalid revision rejected', () => {
+  assert.throws(() => validateLive(2, payload()));
+  const p = payload(); p.snapshot.scoring.players[0].remaining = -1;
+  assert.throws(() => validateLive(1, p));
+  const duplicate = payload(); duplicate.snapshot.scoring.players.push(duplicate.snapshot.scoring.players[0]);
+  assert.throws(() => validateLive(1, duplicate));
+  const revision = payload(); revision.revision = 0;
+  assert.throws(() => validateLive(1, revision));
+});
+
+test('Overwrite refuses a snapshot that changed while the dialog was open', async () => {
+  const vm = require('node:vm');
+  const fs = require('node:fs');
+  const path = require('node:path');
+  let inserts = 0;
+  const client = { query: async sql => {
+    if (sql.includes('FROM boards b')) return { rows: [{ id: 1, closed_at: null, score_target: 501 }] };
+    if (sql.includes('FROM board_locks')) return { rows: [{ client_id: 'tablet' }] };
+    if (sql.includes('FROM live_boards')) return { rows: [{ run_id: 'leg', revision: 3, status: 'active' }] };
+    if (sql.includes('FROM session_players')) return { rows: [{ member_id: 1 }] };
+    if (sql.includes('INSERT')) inserts++;
+    return { rows: [] };
+  } };
+  const context = vm.createContext({ module: { exports: {} }, Buffer,
+    require: () => ({ pool: client, withTransaction: fn => fn(client) }) });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/live.js'), 'utf8'), context);
+  const p = payload(); p.status = 'cancelled'; p.revision = 3; p.expectedRevision = 2;
+  await assert.rejects(context.module.exports.saveLive(1, p), error => error.statusCode === 409);
+  assert.equal(inserts, 0);
+  p.expectedRevision = 3; p.revision = 4;
+  await context.module.exports.saveLive(1, p);
+  assert.equal(inserts, 1);
+});

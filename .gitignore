@@ -1,0 +1,41 @@
+# Runtime data and locally installed dependencies
+/postgres/
+**/node_modules/
+**/.env
+**/.env.*
+!**/.env.example
+**/*.log
+**/*.pid
+/backups/
+/backup/
+/Backup/
+/scripte/
+/Scripte/
+*.dump
+*.sql.gz
+*.backup
+*.bak
+*.zip
+*.tar
+*.tar.gz
+
+# Credentials and local tooling
+*.pem
+*.key
+/.aws/
+/.ssh/
+/.codex/
+.DS_Store
+._*
+.Spotlight-V100/
+.Trashes/
+coverage/
+*.tmp
+*.swp
+
+# Local settings access configuration
+/backend/settings-auth.local.json
+
+# Installation-specific logo files (uploaded logos live in the database)
+/frontend/public/*.svg
+!/frontend/public/logo-dummy.svg

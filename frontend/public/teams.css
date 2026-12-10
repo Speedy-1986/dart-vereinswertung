@@ -1,0 +1,32 @@
+/* Team UI only; host layout and theme remain in styles.css. */
+.team-heading, .team-subnav, .team-card-heading, .team-slot-controls, .team-saved-row { display: flex; align-items: center; gap: 12px; }
+.team-heading, .team-card-heading, .team-saved-row { justify-content: space-between; }
+.team-heading, .team-saved-row { flex-wrap: wrap; }
+.team-subnav { gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--club-soft); }
+.team-subnav button { border: 0; border-radius: 5px; background: transparent; padding: 9px 16px; color: var(--club-dark); font-weight: 700; }
+.team-subnav button[aria-current="page"] { background: var(--club); color: white; }
+.team-subnav button:focus-visible, .team-management :is(button,input,select):focus-visible, .team-session-panel :is(button,select):focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+.team-session-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 16px; }
+.team-card { min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 16px; background: var(--panel); }
+.team-card-heading { margin-bottom: 12px; font-weight: 700; }
+.team-roster { display: grid; gap: 12px; margin-top: 16px; }
+.team-member-slot label, .team-management form > label { display: block; margin-bottom: 6px; color: var(--muted); font-weight: 650; }
+.team-slot-controls { align-items: stretch; }
+.team-management select, .team-session-panel select { min-width: 0; width: 100%; padding: 11px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); background: var(--field); }
+.team-session-panel select:disabled { opacity: 1; background: var(--club-soft); }
+.team-add-member { margin-top: 14px; }
+.team-name-toolbar { margin-top: 16px; }
+.team-editor-actions { margin: 0; }
+.team-management .team-roster { max-width: 680px; }
+.team-saved-row { border-top: 1px solid var(--line); padding: 16px 0; }
+.team-saved-row h3, .team-saved-row p { margin: 0; overflow-wrap: anywhere; }
+.team-saved-row p { margin-top: 6px; color: var(--muted); }
+.team-saved-row .actions { margin: 0; }
+@media (max-width: 520px) { .team-heading { align-items: flex-start; } .team-slot-controls { flex-wrap: wrap; } .team-slot-controls select { flex-basis: 100%; } .team-subnav button { padding: 9px 12px; } }
+
+/* Keep the extra thrower line within the fixed-height scoring cards. */
+.chalk-player.is-team { grid-template-rows: auto auto auto auto minmax(0, 1fr); }
+.chalk-thrower { font-size: clamp(.8rem, 1.4vw, 1rem); color: rgba(246,240,220,.85); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.visit-thrower { display: inline-block; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; opacity: .8; }
+.ranking-roster { font-weight: 400; color: var(--muted); white-space: normal; overflow-wrap: anywhere; max-width: 38em; line-height: 1.4; }
+body.scoring-dark-active .throw-team-name { color: rgba(246,240,220,.8); }

@@ -1,0 +1,9 @@
+{
+  "name": "Dart Vereinswertung",
+  "short_name": "Dart",
+  "start_url": "/",
+  "display": "fullscreen",
+  "background_color": "#f7f4f8",
+  "theme_color": "#35113d",
+  "icons": []
+}
