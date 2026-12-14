@@ -1,4 +1,4 @@
-const APP_VERSION = '20261214-02';
+const APP_VERSION = '20261214-08';
 const DESIGN_COLORS = [["bg", "Seitenhintergrund", "#f7f4f8"], ["panel", "Kacheln", "#fffdfc"], ["ink", "Haupttext", "#211628"], ["muted", "Dezenter Text", "#706476"], ["line", "Rahmen", "#ded3e2"], ["field", "Eingabefelder", "#ffffff"], ["club", "Hauptfarbe", "#5b2866"], ["club-dark", "Dunkle Hauptfarbe", "#35113d"], ["club-soft", "Helle Hauptfarbe", "#f1e9f4"], ["gold", "Gold / Hervorhebung", "#c49a38"], ["red", "Rot / Fehler", "#a33a32"], ["blue", "Blau", "#315f87"], ["header-text", "Kopfbereich", "#fffdf7"]];
 function designColor(key) {
   const fallback = DESIGN_COLORS.find(c => c[0] === key)[2];
@@ -3083,9 +3083,15 @@ function renderRankingTable(rows, scope = 'main') {
   `;
 }
 
+function currentQuarterDate() {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
+}
+
 function renderRankings() {
   const dateValue = dateOnly(state.ranking?.date) || today();
-  const periodValue = state.ranking?.period || 'rolling3';
+  const periodValue = state.ranking?.currentQuarter ? 'currentQuarter' : state.ranking?.period || 'currentQuarter';
+  const quarterIndex = Math.floor((Number(currentQuarterDate().slice(5, 7)) - 1) / 3);
+  const quarterMonths = ['Januar–März', 'April–Juni', 'Juli–September', 'Oktober–Dezember'][quarterIndex];
   const gameModeValue = state.ranking?.gameMode || '501';
   const checkinModeValue = state.ranking?.checkinMode || 'Straight IN';
   const finishModeValue = state.ranking?.finishMode || 'Double OUT';
@@ -3099,6 +3105,7 @@ function renderRankings() {
           <select id="rankingPeriod">
             <option value="day" ${periodValue === 'day' ? 'selected' : ''}>Tag</option>
             <option value="month" ${periodValue === 'month' ? 'selected' : ''}>Monat</option>
+            <option value="currentQuarter" ${periodValue === 'currentQuarter' ? 'selected' : ''}>Aktuelles Quartal (${quarterMonths})</option>
             <option value="quarter" ${periodValue === 'quarter' ? 'selected' : ''}>Quartal</option>
             <option value="year" ${periodValue === 'year' ? 'selected' : ''}>Jahr</option>
             <option value="rolling3" ${periodValue === 'rolling3' ? 'selected' : ''}>aktuelle 3 Monate</option>
@@ -3141,6 +3148,16 @@ function renderRankings() {
     </section>
   `;
 
+  const periodSelect = document.querySelector('#rankingPeriod');
+  const dateInput = document.querySelector('#rankingDate');
+  const syncQuarter = () => {
+    dateInput.disabled = periodSelect.value === 'currentQuarter';
+    dateInput.value = dateInput.disabled ? currentQuarterDate() : dateValue;
+  };
+  periodSelect.addEventListener('change', () => {
+    if (dateInput.disabled || periodSelect.value === 'currentQuarter') syncQuarter();
+  });
+  syncQuarter();
   document.querySelector('#rankingForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     await loadRanking();
@@ -3255,15 +3272,18 @@ function renderSpecialEvents(ranking) {
 }
 
 async function loadRanking() {
+  const period = document.querySelector('#rankingPeriod').value;
+  const currentQuarter = period === 'currentQuarter';
   const params = new URLSearchParams({
-    period: document.querySelector('#rankingPeriod').value,
-    date: document.querySelector('#rankingDate').value,
+    period: currentQuarter ? 'quarter' : period,
+    date: currentQuarter ? currentQuarterDate() : document.querySelector('#rankingDate').value,
     gameMode: document.querySelector('#rankingGameMode').value,
     checkinMode: document.querySelector('#rankingCheckinMode').value,
     gameType: document.querySelector('#rankingGameType').value,
     finishMode: document.querySelector('#rankingFinishMode').value
   });
   state.ranking = await api(`/rankings?${params.toString()}`);
+  state.ranking.currentQuarter = currentQuarter;
   renderRankings();
 }
 

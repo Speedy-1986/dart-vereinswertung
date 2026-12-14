@@ -2130,6 +2130,42 @@ tbody tr:last-child td {
   align-items: end;
 }
 
+.ranking-controls select,
+.ranking-controls input[type="date"],
+.ranking-controls .button {
+  box-sizing: border-box;
+  height: 44px;
+  min-height: 44px;
+}
+
+.ranking-controls select,
+.ranking-controls input[type="date"] {
+  min-width: 0;
+  padding: 0 11px;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.ranking-controls select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 30px;
+  text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 15px center, right 10px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+
+@media (min-width: 981px) and (max-width: 1320px) {
+  .ranking-controls {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 .ranking-strip {
   display: flex;
   align-items: center;
@@ -2383,3 +2419,32 @@ tbody tr:last-child td {
   .tournament-manual .round-table[data-leg-count="3"] .score-input { padding:6px 2px; font-size:.85rem; }
   .tournament-board-match { padding:10px; }
 }
+
+.tournament-groups > section {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+  align-items: start;
+  min-width: 0;
+}
+.tournament-group-roster { padding-bottom: 8px; }
+.tournament-groups > section > table { grid-row: 2; }
+.tournament-groups > section > p { grid-row: 3; }
+
+.tournament-final-row { display:grid; grid-template-columns: minmax(0,1fr) minmax(124px,1.15fr); align-items:end; gap:8px; }
+#tournamentConfig { container-type:inline-size; }
+@container (min-width:1008px) {
+  .tournament-settings { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  #tKoLegs .tournament-final-row {
+    margin-left:calc(-100% - 16px);
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    column-gap:16px;
+  }
+  #tKoLegs .tournament-final-row:only-child .third-place-option { grid-row:2; }
+  #tKoLegs .tournament-final-row:only-child label:last-child { grid-column:2; }
+}
+.tournament-final-row select { width:100%; min-width:0; }
+.tournament-settings .third-place-option { display:flex; align-items:center; gap:6px; min-height:24px; line-height:1.15; }
+.third-place-option input { flex-shrink:0; }
+.third-place-option input { width:20px; height:20px; min-height:0; accent-color:var(--club); }

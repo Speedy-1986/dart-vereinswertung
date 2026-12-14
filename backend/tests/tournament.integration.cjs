@@ -13,8 +13,8 @@ const database='dart_tournament_verify_'+Date.now();let pool;
  const session=await api.createSession({playedOn:'2026-12-10',gameType:'Turnier'});
  await api.replaceSessionPlayers(session.id,ids);
  const boards=[await api.createBoard(session.id,1),await api.createBoard(session.id,2)];
- let t=await changeTournament(session.id,{action:'configure',config:{groupCount:2,koSlots:4,groupLegs:1,koLegs:[1,1],groups:[ids.slice(0,3),ids.slice(3)]}});
- assert.equal((await api.getSessionDetail(session.id)).tournament.matches.length,9);
+ let t=await changeTournament(session.id,{action:'configure',config:{groupCount:2,koSlots:4,thirdPlace:true,groupLegs:1,koLegs:[1,1],groups:[ids.slice(0,3),ids.slice(3)]}});
+ assert.equal((await api.getSessionDetail(session.id)).tournament.matches.length,10);
  await assert.rejects(changeTournament(session.id,{action:'move',revision:0,matchId:'g1',boardId:boards[1].id}),e=>e.statusCode===409);
  t=await changeTournament(session.id,{action:'move',revision:t.revision,matchId:'g1',boardId:boards[1].id});assert.equal(t.matches[0].boardId,boards[1].id);
  for(const b of boards)await api.acquireBoardLock(b.id,{clientId:'test',clientLabel:'Test'});
@@ -46,10 +46,16 @@ const database='dart_tournament_verify_'+Date.now();let pool;
   }
 
  }
- assert.equal(t.matches.at(-1).winner,ids[0]);
- assert.equal((await getTournament(session.id)).matches.filter(m=>m.status==='done').length,9);
+ const third=t.matches.find(m=>m.thirdPlace);
+ assert.deepEqual(third.players,third.sources.map(source=>{
+  const semi=t.matches.find(m=>m.id===source.winner);
+  return semi.players.find(id=>id!==semi.winner);
+ }));
+ assert.equal(third.status,'done');
+ assert.equal(t.matches.at(-2).winner,ids[0]);
+ assert.equal((await getTournament(session.id)).matches.filter(m=>m.status==='done').length,10);
  await assert.rejects(changeTournament(session.id,{action:'reset',revision:t.revision}));
- const final=t.matches.at(-1),winner=final.players.indexOf(final.winner);
+ const final=t.matches.at(-2),winner=final.players.indexOf(final.winner);
  const correction={action:'correct',matchId:final.id,clientId:'test',legs:[final.players.map((id,p)=>({won:p===winner,darts:27,average:55.7}))],specialEvents:[{memberId:final.winner,gameIndex:0,eventType:'HIGH_FINISH',value:120}]};
  const countBefore=Number((await pool.query('SELECT COUNT(*) AS n FROM scores')).rows[0].n);
  t=await changeTournament(session.id,{...correction,revision:t.revision});

@@ -6,6 +6,33 @@ Vereinsdaten eintragen. Der GitHub-Starter übernimmt alle Einträge nach der
 höchsten bereits veröffentlichten regulären Release-Version bis zur aktuellen
 Version. Ein Tag allein gilt nicht als veröffentlichtes Release.
 
+## 20261214-08
+
+- Die Rankingfilter haben einheitliche Feldhöhen, Schrift und Abstände. Auf schmaleren Bildschirmen verteilen sie sich auf mehrere Zeilen.
+
+## 20261214-07
+
+- Im vierspaltigen Turnierplan steht die Platz-3-Option unter der Gruppenphase auf Höhe des Finalfelds.
+
+## 20261214-06
+
+- „Spiel um Platz 3“ steht direkt links neben der Leg-Auswahl für das Finale.
+
+## 20261214-05
+
+- Beim Wechsel des Boards bleibt die Spielzeile an ihrer Position.
+- Optionales Spiel um Platz 3 zwischen den Halbfinalverlierern mit der Legzahl des Finales, inklusive Live-Anzeige und Turnierbild.
+
+## 20261214-04
+
+- Rankings starten mit dem aktuellen Kalenderquartal.
+- Beim Übernehmen und Neuauslosen der Gruppen bleibt der Turnierplan an derselben Bildschirmposition.
+
+## 20261214-03
+
+- Aktuelles Kalenderquartal im Ranking mit Monatsangabe auswählbar.
+- Quartalsturniere erhalten einen eigenen Titel im Tagesranking und im Bild. Gruppentabellen beginnen je Reihe auf gleicher Höhe.
+
 ## 20261214-02
 
 - Unter Rankings ist beim ersten Öffnen das Gesamtranking vorausgewählt.

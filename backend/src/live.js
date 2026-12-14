@@ -123,7 +123,7 @@ function mergeTournamentLive(live, matches) {
   for (const {match, names, slots, ...board} of matches) {
     const current = boards.get(board.boardId);
     const size = slots / 2 ** match.round;
-    const phase = match.phase === 'group' ? 'Gruppe ' + (match.group + 1)
+    const phase = match.thirdPlace ? 'Spiel um Platz 3' : match.phase === 'group' ? 'Gruppe ' + (match.group + 1)
       : ({2:'Finale',4:'Halbfinale',8:'Viertelfinale',16:'Achtelfinale'})[size] || 'Runde der ' + size;
     if (current?.status === 'active') {
       boards.set(board.boardId, {...current, phase});

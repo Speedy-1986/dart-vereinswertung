@@ -1,4 +1,4 @@
-const {refresh,fail}=require('./tournament-engine');
+const {refresh,resolveSource,fail}=require('./tournament-engine');
 function prepareCorrection(t,matchId,legs,events,target){
  const m=t.matches.find(x=>x.id===matchId);
  if(!m||!['active','done'].includes(m.status)||!Array.isArray(legs)||legs.length>m.legsToWin*2-1)fail('Ungültiges Turnierspiel.');
@@ -26,7 +26,7 @@ function prepareCorrection(t,matchId,legs,events,target){
  refresh(t);
  // Recompute the sources of already-started KO matches as well: never silently replace their players.
  for(const next of t.matches.filter(x=>x.phase==='ko'&&x.status!=='pending')){
-  const expected=next.sources.map(s=>s.winner?t.matches.find(x=>x.id===s.winner)?.winner||null:(t.tables[s.group][s.rank]?.fixed?t.tables[s.group][s.rank].id:null));
+  const expected=next.sources.map(s=>resolveSource(t,s));
   if(next.players.some((id,i)=>id!==expected[i])||t.matches.some(x=>x.phase==='group'&&x.status!=='done'))fail('Diese Korrektur würde Teilnehmer eines bereits gestarteten KO-Spiels ändern.');
  }
  if(m.status==='active'&&t.matches.some(x=>x.id!==m.id&&x.status==='active'&&(x.boardId===m.boardId||x.players.some(id=>m.players.includes(id)))))fail('Das Spiel kann nicht wieder geöffnet werden, solange Board oder Teilnehmer ein anderes Spiel spielen.');

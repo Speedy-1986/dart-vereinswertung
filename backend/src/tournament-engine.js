@@ -17,12 +17,14 @@ function createTournament(ids, config, boards) {
   if(!options(ids.length).some(o=>o.groups===groupCount&&o.slots===koSlots)) fail('Gruppen/KO-Kombination nicht möglich: mindestens drei je Gruppe, gleich viele Qualifizierte und keine Freilose.');
   if(!boards.length) fail('Bitte zuerst mindestens ein Board anlegen.');
   const depth=Math.log2(koSlots);
+  const thirdPlace=config.thirdPlace===true;
+  if(thirdPlace&&koSlots<4)fail('Für Platz 3 ist ein Halbfinale erforderlich.');
   if(!Number.isInteger(groupLegs)||groupLegs<1||groupLegs>20||!Array.isArray(koLegs)||koLegs.length!==depth||koLegs.some(n=>!Number.isInteger(n)||n<1||n>20)) fail('Legs bis zum Sieg müssen zwischen 1 und 20 liegen.');
   let groups=config.groups || Array.from({length:groupCount},()=>[]);
   if(!config.groups) shuffled(ids).forEach((id,i)=>groups[i%groupCount].push(id));
   const flat=groups.flat();
   if(groups.length!==groupCount||groups.some(g=>!Array.isArray(g)||g.length<3)||flat.length!==ids.length||new Set(flat).size!==ids.length||flat.some(id=>!ids.includes(id))) fail('Jeder Teilnehmer muss genau einer Gruppe angehören; mindestens drei pro Gruppe.');
-  const t={config:{groupCount,koSlots,groupLegs,koLegs},groups,matches:[],revision:1};
+  const t={config:{groupCount,koSlots,groupLegs,koLegs,thirdPlace},groups,matches:[],revision:1};
   let seq=1;
   groups.forEach((g,gi)=>{
     // Circle method: one round per rotation, each pairing exactly once.
@@ -45,6 +47,11 @@ function createTournament(ids, config, boards) {
       t.matches.push({id,phase:'ko',round,sources,players:[null,null],boardId:boards[i%boards.length],legsToWin:koLegs[round],status:'pending',wins:[0,0]});current.push(id);
     }
     previous=current;
+  }
+  if(thirdPlace){
+    const final=t.matches.at(-1);
+    t.matches.push({...final,id:'third',thirdPlace:true,players:[null,null],wins:[0,0],
+      sources:final.sources.map(source=>({...source,loser:true})),boardId:boards[1]??boards[0]});
   }
   return refresh(t);
 }
@@ -72,9 +79,15 @@ function standings(t,gi) {
   });
   return rows;
 }
+function resolveSource(t,s) {
+  if(!s.winner)return t.tables[s.group][s.rank]?.fixed?t.tables[s.group][s.rank].id:null;
+  const previous=t.matches.find(m=>m.id===s.winner);
+  if(!previous?.winner)return null;
+  return s.loser?previous.players.find(id=>id!==previous.winner):previous.winner;
+}
 function refresh(t) {
   t.tables=t.groups.map((_,i)=>standings(t,i));
-  for(const m of t.matches.filter(m=>m.phase==='ko')) if(m.status==='pending') m.players=m.sources.map(s=>s.winner?t.matches.find(x=>x.id===s.winner)?.winner||null:(t.tables[s.group][s.rank]?.fixed?t.tables[s.group][s.rank].id:null));
+  for(const m of t.matches.filter(m=>m.phase==='ko')) if(m.status==='pending') m.players=m.sources.map(s=>resolveSource(t,s));
   return t;
 }
-module.exports={isTournament,isTeamGame,options,createTournament,standings,refresh,fail};
+module.exports={isTournament,isTeamGame,options,createTournament,standings,refresh,resolveSource,fail};

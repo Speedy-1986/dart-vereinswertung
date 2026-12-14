@@ -119,3 +119,13 @@ test('saved stat or special correction refreshes clean draft but preserves dirty
  withSpecial.dirty=true;withSpecial.legs[0][0].darts='24';board.scores[0].darts=27;
  assert.equal(c.tournamentManualDraft(m),withSpecial);assert.equal(withSpecial.legs[0][0].darts,'24');assert.notEqual(withSpecial.signature,c.boardScoreSignature(board.scores));
 });
+
+test('third place has its own bracket card and semifinal loser placeholders',()=>{
+ const {c,session}=context();
+ const t=session.tournament=createTournament([1,2,3,4,5,6],{groupCount:2,koSlots:4,groupLegs:2,koLegs:[2,3],thirdPlace:true},[1,2]);
+ const tree=c.tournamentTreeGraphic(session);
+ assert.match(tree.body,/Spiel um Platz 3/);
+ assert.match(tree.body,/Verlierer Halbfinale 1/);
+ assert.equal(t.matches.at(-1).legsToWin,3);
+ assert.throws(()=>createTournament([1,2,3],{groupCount:1,koSlots:2,groupLegs:1,koLegs:[2],thirdPlace:true},[1]),/Halbfinale/);
+});
