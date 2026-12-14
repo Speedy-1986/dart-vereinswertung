@@ -1,6 +1,6 @@
 const {pool,withTransaction}=require('./db');
 const {correctMatch}=require('./tournament-correction');
-const {isTournament,createTournament,refresh,fail}=require('./tournament-engine');
+const {isTournament,updateTournamentPlan,createTournament,refresh,fail}=require('./tournament-engine');
 async function migrateTournament(){await pool.query(`CREATE TABLE IF NOT EXISTS tournaments(session_id INTEGER PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE, data JSONB NOT NULL)`);}
 async function getTournament(sessionId){const r=await pool.query('SELECT data FROM tournaments WHERE session_id=$1',[sessionId]);return r.rows[0]?refresh(r.rows[0].data):null;}
 async function changeTournament(sessionId,payload){return withTransaction(async c=>{
@@ -20,6 +20,8 @@ async function changeTournament(sessionId,payload){return withTransaction(async 
   for(let i=0;i<order.length;i++)for(let j=i+1;j<order.length;j++){const a=rows.find(r=>r.id===order[i]),b=rows.find(r=>r.id===order[j]);if(a.points<b.points||(a.points===b.points&&(a.for-a.against<b.for-b.against||(a.for-a.against===b.for-b.against&&a.direct<b.direct))))fail('Nur exakt gleichplatzierte Teilnehmer dürfen umgeordnet werden.');}
   if(t.tieOrders?.[gi])fail('Die Entscheidung dieser Gruppe ist bereits gespeichert.');
   t.tieOrders||={};t.tieOrders[gi]=order;
+ }else if(payload.action==='settings' && t){
+  t=updateTournamentPlan(t,payload.config,boards);
  }else if(payload.action==='configure'){
   if(t?.matches.some(m=>m.status!=='pending'))fail('Nach Spielbeginn können die Gruppen nicht neu verteilt werden.');
   const ids=(await c.query('SELECT member_id FROM session_players WHERE session_id=$1 ORDER BY position',[sessionId])).rows.map(x=>x.member_id);

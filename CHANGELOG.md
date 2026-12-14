@@ -6,6 +6,10 @@ Vereinsdaten eintragen. Der GitHub-Starter übernimmt alle Einträge nach der
 höchsten bereits veröffentlichten regulären Release-Version bis zur aktuellen
 Version. Ein Tag allein gilt nicht als veröffentlichtes Release.
 
+## 20261214-09
+
+- In allen Turnierarten bleiben KO-Start und Best-of bis zum Start der jeweiligen Phase oder Runde änderbar. Das noch nicht gestartete Spiel um Platz 3 lässt sich bis zum Ende des Finales ein- oder ausschalten.
+
 ## 20261214-08
 
 - Die Rankingfilter haben einheitliche Feldhöhen, Schrift und Abstände. Auf schmaleren Bildschirmen verteilen sie sich auf mehrere Zeilen.

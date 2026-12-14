@@ -14,17 +14,18 @@ function tournamentPanel() {
  if(!isTournament())return '';
  const t=state.activeSession.tournament,n=state.activeSession.players.length;
  const options=tournamentOptions(n),locked=state.activeSession.closed||t?.matches.some(m=>m.status!=='pending');
+ const koLocked=state.activeSession.closed||t?.matches.some(m=>m.phase==='ko'&&m.status!=='pending');
  const groupCount=t?.config.groupCount||options.filter(o=>o.groups<=state.activeSession.boards.length).at(-1)?.groups||1;
  const koSlots=t?.config.koSlots||options.find(o=>o.groups===groupCount)?.slots||2;
  return `<section class="panel tournament-panel"><h2>Turnierplan</h2>${t&&!locked?'<button type="button" class="button secondary" id="tReset">Plan zurücksetzen / Teilnehmer ändern</button>':''}
  ${!options.length?'<p>Bitte mindestens drei Teilnehmer speichern.</p>':`
  <form id="tournamentConfig"><div class="tournament-settings">
  <label>Gruppen<select id="tGroupCount" ${locked?'disabled':''}>${[...new Set(options.map(o=>o.groups))].map(g=>`<option ${g===groupCount?'selected':''}>${g}</option>`).join('')}</select></label>
- <div><label>KO-Start<select id="tKoSlots" ${locked?'disabled':''}>${options.filter(o=>o.groups===groupCount).map(o=>`<option value="${o.slots}" ${o.slots===koSlots?'selected':''}>${tournamentRoundName(o.slots)} (${o.slots})</option>`).join('')}</select></label>
+ <div><label>KO-Start<select id="tKoSlots" ${koLocked?'disabled':''}>${options.filter(o=>o.groups===groupCount).map(o=>`<option value="${o.slots}" ${o.slots===koSlots?'selected':''}>${tournamentRoundName(o.slots)} (${o.slots})</option>`).join('')}</select></label>
 </div>
  <label>Gruppenphase<select id="tGroupLegs" ${locked?'disabled':''}>${tournamentBestOfOptions(t?.config.groupLegs||2)}</select></label>
- <div id="tKoLegs">${tournamentLegInputs(koSlots,t?.config.koLegs,locked,t?.config.thirdPlace)}</div></div>
- ${locked?'':`<button class="button" type="submit">${t?'Gruppen / Spielplan übernehmen':'Gruppen zufällig erstellen'}</button> ${t?'<button class="button secondary" id="tShuffle" type="button">Neu auslosen</button>':''}`}
+ <div id="tKoLegs">${tournamentLegInputs(koSlots,t?.config.koLegs,state.activeSession.closed,t?.config.thirdPlace)}</div></div>
+ ${state.activeSession.closed?'':`<button class="button" type="submit">${t?'Gruppen / Spielplan übernehmen':'Gruppen zufällig erstellen'}</button> ${t&&!locked?'<button class="button secondary" id="tShuffle" type="button">Neu auslosen</button>':''}`}
  </form>`}
  ${t?`<div class="tournament-groups">${t.groups.map((ids,g)=>`<section><div class="tournament-group-roster"><h3>Gruppe ${g+1}</h3>
  ${!locked?ids.map(id=>`<label class="tournament-assignment">${escapeHtml(tournamentName(id))}<select data-t-group="${id}">${t.groups.map((_,i)=>`<option value="${i}" ${i===g?'selected':''}>Gruppe ${i+1}</option>`).join('')}</select></label>`).join(''):''}
@@ -34,12 +35,15 @@ function tournamentPanel() {
  <h3>KO-Spielplan</h3><div class="tournament-bracket">${Array.from({length:Math.log2(t.config.koSlots)},(_,r)=>`<section><h4>${tournamentRoundName(t.config.koSlots/(2**r))}</h4>${tournamentMatchList(t.matches.filter(m=>m.phase==='ko'&&m.round===r&&!m.thirdPlace))}${r===Math.log2(t.config.koSlots)-1&&t.config.thirdPlace?'<h4>Spiel um Platz 3</h4>'+tournamentMatchList(t.matches.filter(m=>m.thirdPlace)):''}</section>`).join('')}</div>`:''}</section>`;
 }
 function tournamentLegInputs(slots,values=[],locked=false,thirdPlace=false){
+ const ko=state.activeSession.tournament?.matches.filter(m=>m.phase==='ko')||[];
+ const thirdLocked=locked||slots<4||ko.some(m=>m.thirdPlace?m.status!=='pending':m.round===Math.log2(slots)-1&&m.status==='done');
  return Array.from({length:Math.log2(slots)},(_,r)=>{
+  const roundLocked=locked||ko.some(m=>m.round===r&&m.status!=='pending');
   const size=slots/(2**r);
-  const field=`<label>${tournamentRoundName(size)}<select data-t-ko-leg ${locked?'disabled':''}>${tournamentBestOfOptions(values?.[r]||3)}</select></label>`;
+  const field=`<label>${tournamentRoundName(size)}<select data-t-ko-leg ${roundLocked?'disabled':''}>${tournamentBestOfOptions(values?.[r]||3)}</select></label>`;
   if(size!==2)return field;
   return `<div class="tournament-final-row">
-   <label class="third-place-option"><input id="tThird" type="checkbox" ${thirdPlace&&slots>=4?'checked':''} ${locked||slots<4?'disabled':''}> Spiel um Platz 3</label>
+   <label class="third-place-option"><input id="tThird" type="checkbox" ${thirdPlace&&slots>=4?'checked':''} ${thirdLocked?'disabled':''}> Spiel um Platz 3</label>
    ${field}
   </div>`;
  }).join('');
@@ -55,16 +59,20 @@ function attachTournamentHandlers(){
  const count=document.querySelector('#tGroupCount'),slots=document.querySelector('#tKoSlots');
  const updateLegInputs=()=>{
   const third=document.querySelector('#tThird')?.checked;
-  document.querySelector('#tKoLegs').innerHTML=tournamentLegInputs(Number(slots.value),[],slots.disabled,third);
+  const depth=Math.log2(Number(slots.value));
+  const previous=[...document.querySelectorAll('[data-t-ko-leg]')].map(e=>Number(e.value));
+  const values=Array.from({length:depth},(_,r)=>previous[previous.length-depth+r]);
+  document.querySelector('#tKoLegs').innerHTML=tournamentLegInputs(Number(slots.value),values,slots.disabled,third);
  };
  count?.addEventListener('change',()=>{slots.innerHTML=tournamentOptions(state.activeSession.players.length).filter(o=>o.groups===Number(count.value)).map(o=>`<option value="${o.slots}">${tournamentRoundName(o.slots)} (${o.slots})</option>`).join('');updateLegInputs();});
  slots?.addEventListener('change',()=>{updateLegInputs();});
  const configure=async random=>{
   const config={thirdPlace:document.querySelector('#tThird').checked,groupCount:Number(count.value),koSlots:Number(slots.value),groupLegs:Number(document.querySelector('#tGroupLegs').value),koLegs:[...document.querySelectorAll('[data-t-ko-leg]')].map(e=>Number(e.value))};
-  if(!random&&state.activeSession.tournament&&config.groupCount===state.activeSession.tournament.groups.length){config.groups=Array.from({length:config.groupCount},()=>[]);document.querySelectorAll('[data-t-group]').forEach(e=>config.groups[Number(e.value)].push(Number(e.dataset.tGroup)));}
+  if(count.disabled)config.groups=state.activeSession.tournament.groups;
+  else if(!random&&state.activeSession.tournament&&config.groupCount===state.activeSession.tournament.groups.length){config.groups=Array.from({length:config.groupCount},()=>[]);document.querySelectorAll('[data-t-group]').forEach(e=>config.groups[Number(e.value)].push(Number(e.dataset.tGroup)));}
   const anchor = '#tournamentConfig button[type="submit"]';
   const top = document.querySelector(anchor)?.getBoundingClientRect().top;
-  await tournamentChange({action:'configure',config});
+  await tournamentChange({action:count.disabled?'settings':'configure',config});
   await loadSession(state.activeSession.id);
   render();
   const button = document.querySelector(anchor);

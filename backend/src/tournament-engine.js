@@ -35,6 +35,7 @@ function createTournament(ids, config, boards) {
     }
   });
   const qualifiers=koSlots/groupCount;
+  if(groups.some(g=>g.length<qualifiers)) fail('Für diesen KO-Start hat eine Gruppe zu wenige Teilnehmer.');
   const seeds=[];
   for(let rank=0;rank<qualifiers;rank++) for(let group=0;group<groupCount;group++) seeds.push({group,rank});
   // Pair highest seeds with lowest seeds; group winners are spread over the bracket.
@@ -90,4 +91,29 @@ function refresh(t) {
   for(const m of t.matches.filter(m=>m.phase==='ko')) if(m.status==='pending') m.players=m.sources.map(s=>resolveSource(t,s));
   return t;
 }
-module.exports={isTournament,isTeamGame,options,createTournament,standings,refresh,resolveSource,fail};
+function updateTournamentPlan(t, config, boards) {
+  const prior=t.config;
+  if(config.groupCount!==prior.groupCount || config.groupLegs!==prior.groupLegs ||
+     JSON.stringify(config.groups)!==JSON.stringify(t.groups))
+    fail('Nach Spielbeginn bleiben Gruppen und Gruppenformat unverändert.');
+  const ko=t.matches.filter(m=>m.phase==='ko');
+  const resized=prior.koSlots!==config.koSlots;
+  if(resized && ko.some(m=>m.status!=='pending')) fail('Die KO-Phase hat bereits begonnen.');
+  const finalRound=prior.koLegs.length-1;
+  if(Boolean(prior.thirdPlace)!==config.thirdPlace &&
+     ko.some(m=>m.thirdPlace ? m.status!=='pending' : m.round===finalRound && m.status==='done'))
+    fail('Das Spiel um Platz 3 hat begonnen oder das Finale ist beendet.');
+
+  // Validate settings and generate only the fixtures needed for the new bracket.
+  const plan=createTournament(t.groups.flat(),config,boards);
+  const matches=plan.matches.map(next=>{
+    if(next.phase==='ko' && resized) return next;
+    const prev=t.matches.find(m=>m.id===next.id);
+    if(!prev) return next;
+    if(prev.legsToWin===next.legsToWin) return prev;
+    if(prev.status!=='pending') fail('Das Format einer begonnenen Runde ist gesperrt.');
+    return {...prev,legsToWin:next.legsToWin};
+  });
+  return refresh({...t,config:plan.config,matches});
+}
+module.exports={updateTournamentPlan,isTournament,isTeamGame,options,createTournament,standings,refresh,resolveSource,fail};
