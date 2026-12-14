@@ -1,3 +1,4 @@
+const { isTeamGame } = require('./tournament-engine');
 const { pool, withTransaction } = require('./db');
 const { sessionTeams } = require('./teams');
 
@@ -53,7 +54,7 @@ async function saveLive(boardId, payload) {
     const members = (await client.query(`SELECT sp.member_id FROM session_players sp
       JOIN boards b ON b.session_id=sp.session_id WHERE b.id=$1`, [boardId])).rows;
     if (payload.snapshot.scoring.players.some(p => !members.some(m => m.member_id === p.memberId))) fail('Spieler gehört nicht zum Abend');
-    if(board.game_type==='Team-Spiel') {
+    if(isTeamGame(board.game_type)) {
       const teams=await sessionTeams(board.session_id,client);
       for(const player of payload.snapshot.scoring.players) {
         const team=teams.find(t=>t.participantMemberId===player.memberId);
@@ -88,7 +89,7 @@ async function listLive() {
     WHERE l.status <> 'cancelled' AND s.closed_at IS NULL
     AND (s.game_type <> 'Test' OR EXISTS (SELECT 1 FROM app_settings WHERE key = 'developmentMode' AND value = 'true'))
     ORDER BY s.played_on DESC,s.id,b.board_number`)).rows;
-  return rows.map(({ scoring: s, names, teams, ...row }) => ({ ...row,
+  const live = rows.map(({ scoring: s, names, teams, ...row }) => ({ ...row,
     roundNumber: s.roundIndex + 1, legNumber: s.legIndex + 1, target: s.target,
     currentMemberId: s.legComplete ? null : s.players[s.currentPlayerIndex]?.memberId,
     winnerMemberId: s.winnerMemberId || null,
@@ -100,6 +101,39 @@ async function listLive() {
       visits: p.visits.slice(-3).map(v => ({ before: v.before, total: v.total, remaining: v.remaining, bust: v.bust,
         darts: v.darts, kinds: v.kinds, usedDarts: v.usedDarts, throwerName: v.throwerName })) }))
   }));
+  // One card per board. A running leg takes priority over the stored match result.
+  const matches = (await pool.query(`SELECT b.id AS "boardId", b.board_number AS "boardNumber",
+    s.id AS "sessionId", s.game_mode AS "gameMode", s.game_type AS "gameType",
+    s.checkin_mode AS "checkinMode", s.finish_mode AS "finishMode",
+    game AS match, (t.data->'config'->>'koSlots')::int AS slots,
+    ARRAY(SELECT COALESCE(st.name,m.name) FROM jsonb_array_elements_text(game->'players') WITH ORDINALITY AS p(id,pos)
+      JOIN members m ON m.id=p.id::int LEFT JOIN session_teams st ON st.session_id=s.id AND st.participant_member_id=m.id
+      ORDER BY p.pos) AS names
+    FROM tournaments t JOIN sessions s ON s.id=t.session_id JOIN boards b ON b.session_id=s.id
+    CROSS JOIN LATERAL (SELECT item AS game FROM jsonb_array_elements(t.data->'matches') AS x(item)
+      WHERE (item->>'boardId')::int=b.id AND item->>'status' IN ('active','done')
+      ORDER BY (item->>'status'='active') DESC,(item->>'roundIndex')::int DESC LIMIT 1) current_match
+    WHERE s.closed_at IS NULL AND s.game_type IN ('Turnier','Quartalsturnier','Teams-Turnier')
+    ORDER BY s.played_on DESC,b.board_number`)).rows;
+  return mergeTournamentLive(live, matches);
 }
 
-module.exports = { validateLive, saveLive, getLive, listLive };
+function mergeTournamentLive(live, matches) {
+  const boards = new Map(live.map(row => [row.boardId, row]));
+  for (const {match, names, slots, ...board} of matches) {
+    const current = boards.get(board.boardId);
+    const size = slots / 2 ** match.round;
+    const phase = match.phase === 'group' ? 'Gruppe ' + (match.group + 1)
+      : ({2:'Finale',4:'Halbfinale',8:'Viertelfinale',16:'Achtelfinale'})[size] || 'Runde der ' + size;
+    if (current?.status === 'active') {
+      boards.set(board.boardId, {...current, phase});
+      continue;
+    }
+    boards.set(board.boardId, {...board, status:match.status, legScore:match.wins,
+      phase, bestOf:2*match.legsToWin-1, winnerMemberId:match.winner,
+      players:match.players.map((memberId,i)=>({memberId,name:names[i]}))});
+  }
+  return [...boards.values()];
+}
+
+module.exports = { validateLive, saveLive, getLive, listLive, mergeTournamentLive };

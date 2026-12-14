@@ -33,7 +33,7 @@ test('Overwrite refuses a snapshot that changed while the dialog was open', asyn
     return { rows: [] };
   } };
   const context = vm.createContext({ module: { exports: {} }, Buffer,
-    require: () => ({ pool: client, withTransaction: fn => fn(client) }) });
+    require: name => name === './tournament-engine' ? require('../src/tournament-engine') : ({ pool: client, withTransaction: fn => fn(client) }) });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/live.js'), 'utf8'), context);
   const p = payload(); p.status = 'cancelled'; p.revision = 3; p.expectedRevision = 2;
   await assert.rejects(context.module.exports.saveLive(1, p), error => error.statusCode === 409);
@@ -41,4 +41,17 @@ test('Overwrite refuses a snapshot that changed while the dialog was open', asyn
   p.expectedRevision = 3; p.revision = 4;
   await context.module.exports.saveLive(1, p);
   assert.equal(inserts, 1);
+});
+
+test('manual tournament scores replace finished snapshots but never active scoring',()=>{
+ const {mergeTournamentLive}=require('../src/live');
+ const row={boardId:1,slots:8,names:['A','B'],match:{players:[1,2],phase:'group',group:0,round:0,status:'active',wins:[0,1],legsToWin:2}};
+ const [manual]=mergeTournamentLive([], [row]);
+ assert.deepEqual(manual.legScore,[0,1]);
+ assert.equal(manual.phase,'Gruppe 1');
+ const active={boardId:1,status:'active'};
+ assert.deepEqual(mergeTournamentLive([active],[row]),[{...active,phase:'Gruppe 1'}]);
+ row.match.wins=[2,1];row.match.status='done';
+ const result=mergeTournamentLive([{boardId:1,status:'finished'}],[row]);
+ assert.equal(result.length,1);assert.deepEqual(result[0].legScore,[2,1]);
 });

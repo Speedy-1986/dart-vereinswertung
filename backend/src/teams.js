@@ -1,3 +1,4 @@
+const { isTeamGame } = require('./tournament-engine');
 const { randomUUID } = require('crypto');
 const { pool, withTransaction } = require('./db');
 function fail(message, statusCode = 400) { throw Object.assign(new Error(message), { statusCode }); }
@@ -30,7 +31,8 @@ async function replaceSessionTeams(sessionId,payload,defaults=false) {
   const session=(await c.query('SELECT game_type,closed_at FROM sessions WHERE id=$1 FOR UPDATE',[sessionId])).rows[0];
   if(!session) fail('Abend nicht gefunden.',404);
   if(session.closed_at) fail('Dieser Abend ist abgeschlossen.',423);
-  if(session.game_type!=='Team-Spiel') fail('Dieser Abend ist kein Team-Spiel.');
+  if(!isTeamGame(session.game_type)) fail('Dieser Abend ist kein Team-Spiel.');
+  if((await c.query('SELECT 1 FROM tournaments WHERE session_id=$1',[sessionId])).rowCount) fail('Bitte zuerst den Turnierplan zurücksetzen, um Teams zu ändern.',409);
   const old=await sessionTeams(sessionId,c), keep=[], names=new Set(), ids=new Set(),templates=new Set();
   for(const [position,item] of payload.teams.entries()) {
    const name=teamName(item.name); if(names.has(name.toLocaleLowerCase('de'))) fail('Teamnamen müssen im Abend eindeutig sein.'); names.add(name.toLocaleLowerCase('de'));

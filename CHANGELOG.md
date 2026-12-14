@@ -6,6 +6,97 @@ Vereinsdaten eintragen. Der GitHub-Starter übernimmt alle Einträge nach der
 höchsten bereits veröffentlichten regulären Release-Version bis zur aktuellen
 Version. Ein Tag allein gilt nicht als veröffentlichtes Release.
 
+## 20261214-02
+
+- Unter Rankings ist beim ersten Öffnen das Gesamtranking vorausgewählt.
+
+## 20261214-01
+
+- Quartalsturnier mit Gruppenphase, KO-Runden und Live-Anzeige ergänzt.
+- Gesamtranking kombiniert Training und Quartalsturnier für Average, Siege, Spielanzahl und Sonderwertungen.
+
+## 20261213-03
+
+- In der Live-Auswahl stehen bei Turnierspielen Gruppe oder KO-Runde und die Kurzformen der Spielernamen. Teamnamen bleiben vollständig.
+
+## 20261213-02
+
+- Live zeigt pro Turnierboard den gespeicherten Legstand oder das letzte Endergebnis. Laufendes Scoring hat Vorrang.
+
+## 20261213-01
+
+- Turniertabelle aktualisiert nach dem Scoring alle gespeicherten Legs, Sieger, Darts, Averages und Sonderwertungen.
+- Veraltete unveränderte Eingabestände werden erneuert; ungespeicherte manuelle Korrekturen bleiben erhalten.
+
+## 20261211-06
+
+- Kompakte Drei-Leg-Turniertabelle für iPad-Hoch- und Querformat ohne horizontalen Überlauf.
+- Tabellenbreite und vollständig sichtbares Sonderwertungsmenü bei 768 × 1024 und 1024 × 768 geprüft.
+
+## 20261211-05
+
+- Turniertabelle mit angepassten Spaltenbreiten: drei Legs passen auf breite Displays ohne horizontale Scrollleiste.
+- Aktualisierung von Gruppenwertung, KO-Teilnehmern und Tages-Sonderwertungen nach Korrekturen durch Datenbanktest abgesichert.
+
+## 20261211-04
+
+- Abgeschlossene Turnierspiele lassen sich bis zum Start des Folgespiels korrigieren; Gruppenspiele sind ab dem ersten KO-Spiel gesperrt.
+- Gemeinsamer Button für Speichern und Scoring sowie kompaktere Boardansicht mit Aktualisieren oben rechts.
+- Ergebnisse, Sonderwertungen und Turnierplan werden bei manuellen Korrekturen gemeinsam gespeichert.
+
+## 20261211-03
+
+- Runde Gewonnen-Auswahl im Turnier wie beim Training; erneutes Anklicken entfernt den Sieg weiterhin.
+
+## 20261211-02
+
+- Leg-Spalten der manuellen Turniereingabe korrekt nebeneinander angeordnet.
+- Sonderwertungen unter den Gruppenergebnissen im Tagesranking und im geteilten Turnierbild ergänzt.
+
+## 20261211-01
+
+- Manuelle Turniereingabe im Stil der Trainingsansicht mit Sonderwertungsmenü je Spieler.
+- 180, 171 und High Finish können ergänzt und entfernt werden; bestehende Chips bleiben erhalten.
+- Begrenzungen pro Leg und High Finish nur beim Sieger werden geprüft.
+
+## 20261210-06
+
+- Manuelle Eingabe von Leg-Sieger, Darts und Average beim ausgewählten Turnierspiel.
+- Speichern aktualisiert Gruppenwertung und KO-Plan; ungültige Leg-Folgen werden abgefangen.
+- Schutz vor Überschreiben laufender Scorings und zwischenzeitlich geänderter Ergebnisse.
+
+## 20261210-05
+
+- Turnierspiele direkt durch Antippen der Zeile auswählen, ohne separaten Auswahlbutton.
+- Ausbullen erscheint nur beim ausgewählten Spiel. Andere Spiele sind blasser; abgeschlossene Spiele zusätzlich schwarz-weiß.
+
+## 20261210-04
+
+- Turnierboards: zuerst Spiel auswählen, danach Ausbullen und Scoring starten.
+- Bestätigung beim Wechsel der Spielauswahl; gespeicherte Ergebnisse bleiben erhalten.
+- Abgeschlossene Spiele werden unter den offenen Spielen angezeigt.
+- Board-Zuweisung nur noch im Spielabend, nicht im geöffneten Turnierboard.
+
+## 20261210-03
+
+- Turnier-Tageswertung zeigt oben einen verbundenen KO-Baum mit Leg-Ergebnissen und Sieger.
+- Darunter Gruppentabellen und die Ergebnisse aller Gruppenspiele.
+- Teilen als Bild übernimmt die Turnierergebnisse statt der Average-Rangliste.
+
+## 20261210-02
+
+- Turnierformate werden als „Best of … Legs“ ausgewählt und im Spielplan angezeigt. Bestehende Gewinnleg-Werte bleiben unverändert.
+
+## 20261210-01
+
+- Spielarten Turnier und Teams-Turnier mit zufälliger, manuell anpassbarer Gruppenverteilung.
+- Gruppenspiele jeder gegen jeden; Wertung nach Siegen, Leg-Differenz und direktem Vergleich.
+- KO-Start und Legs bis zum Sieg je Phase/Runde einstellbar; Qualifikation ohne Freilose.
+- Spielplan mit veränderbarer Board-Zuweisung und Spielauswahl auf dem Tablet.
+- Ausbullen bestimmt den ersten Anwurf; danach wechselnder Leg-Anwurf.
+- KO-Platzhalter werden erst bei gesicherter Platzierung durch Namen ersetzt.
+- Turnierstände dauerhaft gespeichert, Schutz gegen parallele Planänderungen.
+
 ## 20261207-08
 
 - Schriftfarbe „Kopfbereich“ ergänzt, auch für den Kopf der Ranking-Bilder.

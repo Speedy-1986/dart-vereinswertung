@@ -98,3 +98,15 @@ Unter den PIN-geschützten Einstellungen können Vereinsname und SVG-Logo geänd
 ## Designfarben
 
 Unter `/admin` können dreizehn zentrale Designfarben gewählt und mit den Einstellungen gespeichert werden. Sie liegen als JSON im Datenbankeintrag `app_settings.colors`; Installationen ohne diesen Eintrag verwenden die Standardpalette. Bereits geöffnete Geräte übernehmen die Farben beim nächsten Laden der Einstellungen. „Standardfarben wählen“ setzt die Farbwähler zurück; erst Speichern übernimmt die Auswahl. Spezielle Chalkboard- und Darkmode-Farbtöne bleiben separat gestaltet.
+
+## Turniere
+
+Die Spielarten „Turnier“ und „Teams-Turnier“ nutzen die Teilnehmer bzw. Teamaufstellungen des Abends. Zuerst Teilnehmer speichern und Boards anlegen, dann im Spielabend Gruppen und KO-Start wählen. Jede Gruppe enthält mindestens drei Teilnehmer. Gruppen sind ausgeglichen und zufällig verteilt; vor dem ersten Spiel sind Gruppenzuordnung und erneute Auslosung möglich. Teilnehmeränderungen erfordern vorher „Plan zurücksetzen“.
+
+Jeder spielt einmal gegen jeden seiner Gruppe. Ein Sieg zählt einen Punkt, danach entscheiden Leg-Differenz und direkter Vergleich (bei mehreren Gleichplatzierten die Siege in deren Mini-Tabelle). Ein danach verbleibender Gleichstand wird als offen gekennzeichnet. Die Turnierleitung trägt nach einer sportlichen Entscheidung die Reihenfolge ein. Diese Entscheidung darf keine bereits sportlich feststehenden Plätze verändern.
+
+Die KO-Teilnehmerzahl beträgt 2, 4, 8 usw.; jede Gruppe stellt gleich viele Teilnehmer. Kombinationen mit Freilosen werden nicht angeboten. Pro KO-Runde und für die Gruppenphase werden die erforderlichen gewonnenen Legs eingestellt. Der Plan ist sofort sichtbar; Namen erscheinen erst bei sicherer Platzierung. KO-Spiele beginnen erst nach Abschluss aller Gruppenspiele.
+
+Gruppen werden der Reihe nach den vorhandenen Boards zugeordnet (bei mehr Gruppen als Boards werden Boards wiederverwendet). Einzelne noch nicht gestartete Spiele können verschoben werden. Im Board werden die offenen Spiele angeboten; vor Spielbeginn den Gewinner des Ausbullens auswählen. Der Anwurf wechselt anschließend je Leg. Abgeschlossene Legs wie gewohnt ins Board übernehmen; dadurch aktualisiert sich der Turnierplan. Parallel gestartete Spiele dürfen weder Board noch Teilnehmer teilen. Auf anderen Tablets den Spielplan mit „Spielplan aktualisieren“ nachladen.
+
+Die Daten liegen in `tournaments` und sind Bestandteil der Datenbanksicherung. Der öffentliche Quellcode enthält keine Turnierdaten.

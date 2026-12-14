@@ -5,6 +5,7 @@ const vm = require('node:vm');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../src/server.js'), 'utf8');
 function load(context, name, async = false) {
+  context.isTeamGame = require('../src/tournament-engine').isTeamGame;
   if (name === 'getRanking') {
     context.getSettings = async () => ({ developmentMode: true });
     load(context, 'assertGameTypeAvailable', true);

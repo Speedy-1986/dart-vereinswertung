@@ -1,4 +1,4 @@
-const APP_VERSION = '20261207-08';
+const APP_VERSION = '20261214-02';
 const DESIGN_COLORS = [["bg", "Seitenhintergrund", "#f7f4f8"], ["panel", "Kacheln", "#fffdfc"], ["ink", "Haupttext", "#211628"], ["muted", "Dezenter Text", "#706476"], ["line", "Rahmen", "#ded3e2"], ["field", "Eingabefelder", "#ffffff"], ["club", "Hauptfarbe", "#5b2866"], ["club-dark", "Dunkle Hauptfarbe", "#35113d"], ["club-soft", "Helle Hauptfarbe", "#f1e9f4"], ["gold", "Gold / Hervorhebung", "#c49a38"], ["red", "Rot / Fehler", "#a33a32"], ["blue", "Blau", "#315f87"], ["header-text", "Kopfbereich", "#fffdf7"]];
 function designColor(key) {
   const fallback = DESIGN_COLORS.find(c => c[0] === key)[2];
@@ -17,7 +17,7 @@ let settingsUnlockPending = false;
 const SCORING_STORAGE_KEY = 'dartActiveScoring';
 const SCORING_THEME_KEY = 'dartScoringTheme';
 const BOARD_CLIENT_KEY = 'dartBoardClientId';
-const GAME_TYPES = ['Training', 'Test', 'Team-Spiel'];
+const GAME_TYPES = ['Training', 'Test', 'Team-Spiel', 'Turnier', 'Quartalsturnier', 'Teams-Turnier'];
 function availableGameTypes() {
   return GAME_TYPES.filter(type => type !== 'Test' || state.settings.developmentMode);
 }
@@ -435,6 +435,7 @@ async function openBoard(sessionId, boardId) {
   if (!locked && !lockBypassed) return;
   state.tab = 'boards';
   state.activeBoardId = board.id;
+  if (state.tournamentBoardSelection) delete state.tournamentBoardSelection[`${state.activeSession.id}:${board.id}`];
   setActiveTabButton('boards');
   render();
 }
@@ -499,13 +500,13 @@ function sessionLabel(session) {
 }
 
 function memberName(memberId) {
-  const participants = state.activeSession?.gameType === 'Team-Spiel' ? selectedSessionMembers() : state.members;
+  const participants = isTeamGame(state.activeSession?.gameType) ? selectedSessionMembers() : state.members;
   const member = participants.find((item) => item.id === Number(memberId));
   return member ? member.name : `Spieler #${memberId}`;
 }
 
 function participantLabel(session = state.activeSession, plural = true) {
-  return session?.gameType === 'Team-Spiel' ? (plural ? 'Teams' : 'Team') : 'Spieler';
+  return isTeamGame(session?.gameType) ? (plural ? 'Teams' : 'Team') : 'Spieler';
 }
 
 function selectedSessionMembers() {
@@ -696,7 +697,8 @@ function renderActiveSession() {
       ${isClosed ? '' : '<button class="button blue" type="button" id="showDayRankingButton">Tagesranking aktualisieren</button>'}
     </section>
     <section id="dayRankingMount"></section>
-    ${state.activeSession?.gameType === 'Team-Spiel' ? renderSessionTeamsPanel() : renderSessionPlayersPanel()}
+    ${isTeamGame(state.activeSession?.gameType) ? renderSessionTeamsPanel() : renderSessionPlayersPanel()}
+    ${tournamentPanel()}
     ${renderBoardOverview()}
   `;
 }
@@ -973,7 +975,8 @@ function usedBoardPlayerIds(board) {
 }
 
 function attachSessionOverviewHandlers() {
-  if (state.activeSession?.gameType === 'Team-Spiel') attachSessionTeamsHandlers();
+  attachTournamentHandlers();
+  if (isTeamGame(state.activeSession?.gameType)) attachSessionTeamsHandlers();
   document.querySelector('#showDayRankingButton')?.addEventListener('click', renderDayRanking);
 
   document.querySelector('#saveSessionPlayersButton')?.addEventListener('click', async () => {
@@ -1221,7 +1224,7 @@ function normalizeDraft(boardId) {
 function availablePlayersForSelect(selectedMemberId) {
   const players = [...selectedSessionMembers()];
   const selectedId = Number(selectedMemberId);
-  if (state.activeSession?.gameType !== 'Team-Spiel' && selectedId && !players.some((player) => player.id === selectedId)) {
+  if (!isTeamGame(state.activeSession?.gameType) && selectedId && !players.some((player) => player.id === selectedId)) {
     const member = state.members.find((item) => item.id === selectedId);
     if (member) players.push(member);
   }
@@ -1262,6 +1265,7 @@ function memberAlreadyInSameBoardRound(boardId, roundIndex, memberId, currentSlo
 }
 
 function renderBoardPage(board) {
+  if (isTournament()) return renderTournamentBoard(board);
   syncLayoutMode();
 
   const roundGroups = ensureBoardDraft(board);
@@ -1419,41 +1423,41 @@ function renderRoundPlayerRow(boardId, roundIndex, slotIndex, player, gameCount,
   `;
 }
 
-async function startScoring(boardId) {
-  const isTeamGame = state.activeSession?.gameType === 'Team-Spiel';
-  if (!isTeamGame && !(await checkLiveBeforeScoring(boardId))) return;
+async function startScoring(boardId, tournamentMatch = null) {
+  const teamGame = isTeamGame(state.activeSession?.gameType);
+  if (!teamGame && !(await checkLiveBeforeScoring(boardId))) return;
   syncBoardDraftFromDom(boardId);
   normalizeDraft(boardId);
   const board = state.activeSession?.boards.find((item) => item.id === boardId);
   const rounds = state.boardDrafts[boardId] || [];
-  const roundIndex = rounds.length - 1;
+  const roundIndex = tournamentMatch?.roundIndex ?? rounds.length - 1;
   const round = rounds[roundIndex];
   const players = (round?.players || [])
     .map((player, slotIndex) => ({
       memberId: Number(player.memberId),
       name: memberName(player.memberId),
-      ...(state.activeSession?.gameType === 'Team-Spiel' ? {
+      ...(isTeamGame(state.activeSession?.gameType) ? {
         roster: structuredClone(selectedSessionMembers().find((team) => Number(team.id) === Number(player.memberId))?.roster || [])
       } : {}),
       slotIndex
     }))
     .filter((player) => Number.isInteger(player.memberId) && player.memberId > 0);
 
-  if (state.activeSession?.gameType === 'Team-Spiel' && (players.length < 1 || players.length > 6
+  if (isTeamGame(state.activeSession?.gameType) && (players.length < 1 || players.length > 6
     || new Set(players.map((player) => player.memberId)).size !== players.length
     || players.some((player) => player.roster.length < 2))) {
     showToast('Bitte 1 bis 6 Teams mit jeweils mindestens 2 Mitgliedern auswählen.');
     return;
   }
 
-  if (!isTeamGame) players.splice(6);
+  if (!teamGame) players.splice(6);
 
   if (!board || !round || players.length < 1) {
     showToast('Für das Scoring müssen in der aktuellen Spielrunde Spieler ausgewählt sein.');
     return;
   }
 
-  if (isTeamGame && !(await checkLiveBeforeScoring(boardId))) return;
+  if (teamGame && !(await checkLiveBeforeScoring(boardId))) return;
 
   let gameCount = round.games?.length || 3;
   let legIndex = Array.from({ length: gameCount }, (_, index) => index)
@@ -1468,11 +1472,12 @@ async function startScoring(boardId) {
       player.stats[legIndex] ||= emptyGameStats(1)[0];
     });
   }
-  const startingPlayerIndex = legIndex % players.length;
+  const startingPlayerIndex = tournamentMatch ? (players.findIndex(p => p.memberId === tournamentMatch.bullWinner) + legIndex) % players.length : legIndex % players.length;
   const target = gameTarget() || 501;
 
   state.scoring = {
     boardId,
+    tournamentMatchId: tournamentMatch?.id || null,
     boardNumber: board.boardNumber,
     roundIndex,
     legIndex,
@@ -2176,6 +2181,11 @@ async function finishScoring() {
   showToast('Leg übernommen. Board wird gespeichert ...');
   try {
     await saveBoardScores(boardId, { showMessage: false });
+    if (scoring.tournamentMatchId) {
+      await tournamentChange({ action: 'sync', matchId: scoring.tournamentMatchId });
+      await loadSession(state.activeSession.id);
+      render();
+    }
     queueLiveScoring('finished', scoring);
     clearScoringState();
     showToast('Leg übernommen und Board gespeichert');
@@ -3004,7 +3014,9 @@ async function saveBoardScores(boardId, options = {}) {
 
 async function renderDayRanking(showMessage = true) {
   if (!state.activeSession) return;
+  if (isTournament()) await loadSession(state.activeSession.id);
   const ranking = await api(`/rankings?period=day&date=${dateOnly(state.activeSession.playedOn)}&gameMode=${encodeURIComponent(state.activeSession.gameMode)}&checkinMode=${encodeURIComponent(state.activeSession.checkinMode || 'Straight IN')}&finishMode=${encodeURIComponent(state.activeSession.finishMode)}&gameType=${encodeURIComponent(state.activeSession.gameType || 'Training')}`);
+  if (isTournament()) ranking.tournamentSession = structuredClone(state.activeSession);
   state.dayRanking = ranking;
   renderDayRankingMount(ranking);
   if (showMessage) showToast('Tagesranking aktualisiert');
@@ -3013,6 +3025,11 @@ async function renderDayRanking(showMessage = true) {
 function renderDayRankingMount(ranking) {
   const mount = document.querySelector('#dayRankingMount');
   if (mount) {
+    if (ranking.tournamentSession) {
+      mount.innerHTML = renderTournamentDayResults(ranking);
+      attachRankingShareHandlers(mount);
+      return;
+    }
     mount.innerHTML = `
       <section class="ranking-strip shareable-ranking" data-ranking-scope="day">
         <div>
@@ -3112,7 +3129,7 @@ function renderRankings() {
         <div class="field">
           <label for="rankingGameType">Spielart</label>
           <select id="rankingGameType">
-            ${availableGameTypes().map(type => `<option value="${type}" ${type === (state.ranking?.gameType || 'Training') ? 'selected' : ''}>${type}</option>`).join('')}
+            ${[...availableGameTypes(), 'Gesamtranking'].map(type => `<option value="${type}" ${type === (state.ranking?.gameType || 'Gesamtranking') ? 'selected' : ''}>${type}</option>`).join('')}
           </select>
         </div>
         <button class="button" type="submit">Anzeigen</button>
@@ -3425,6 +3442,7 @@ function loadCanvasImage(src) {
 
 async function shareRankingImage(ranking) {
   try {
+    if (ranking.tournamentSession?.tournament) return await shareTournamentResults(ranking);
     const width = 1100;
     const rows = sortedRankingRows(ranking.rows || []);
     const specialLines = rankingSpecialLines(ranking);

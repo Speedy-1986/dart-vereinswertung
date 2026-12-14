@@ -1,3 +1,5 @@
+const { migrateTournament, getTournament, changeTournament } = require('./tournament');
+const { isTeamGame, isTournament } = require('./tournament-engine');
 const { DEFAULT_COLORS, validateColors } = require('./theme');
 const http = require('http');
 const { validateClubName, validateLogo } = require('./branding');
@@ -460,6 +462,7 @@ async function getSessionDetail(sessionId) {
   return {
     ...sessionResult.rows[0],
     teams,
+    tournament: await getTournament(sessionId),
     players: sessionPlayerResult.rows.map((player) => ({
       id: player.id,
       name: player.name,
@@ -543,6 +546,7 @@ async function releaseBoardLock(boardId, payload) {
 }
 
 async function assertGameTypeAvailable(gameType) {
+  if (gameType === 'Gesamtranking') throw Object.assign(new Error('Gesamtranking ist nur als Rankingfilter verfügbar.'), {statusCode:400});
   if (gameType === 'Test' && !(await getSettings()).developmentMode) {
     throw Object.assign(new Error('Die Spielart Test ist nur während der Entwicklungsphase verfügbar.'), { statusCode: 403 });
   }
@@ -567,7 +571,7 @@ async function createSession(payload) {
     [playedOn, gameMode, checkinMode, finishMode, gameType, scoreTarget, notes]
   );
 
-  if(gameType === 'Team-Spiel') await replaceSessionTeams(sessionResult.rows[0].id,{teams:[1,2,3].map(n=>({name:`Team ${n}`,memberIds:[]}))},true);
+  if(isTeamGame(gameType)) await replaceSessionTeams(sessionResult.rows[0].id,{teams:[1,2,3].map(n=>({name:`Team ${n}`,memberIds:[]}))},true);
   return getSessionDetail(sessionResult.rows[0].id);
 }
 
@@ -579,8 +583,9 @@ async function updateSession(sessionId, payload) {
   const finishMode = requiredText(payload.finishMode || 'Double OUT', 'Checkout');
   const gameType = requiredText(payload.gameType || 'Training', 'Spielart');
   await assertGameTypeAvailable(gameType);
+  if(await getTournament(sessionId)) throw Object.assign(new Error('Turniereinstellungen sind nach der Planung gesperrt. Vor Spielbeginn kann der Plan zurückgesetzt werden.'),{statusCode:409});
   const oldType=(await pool.query('SELECT game_type FROM sessions WHERE id=$1',[sessionId])).rows[0]?.game_type;
-  if(oldType !== gameType && (oldType === 'Team-Spiel' || gameType === 'Team-Spiel')) {
+  if(oldType !== gameType && (isTeamGame(oldType) || isTeamGame(gameType))) {
     throw Object.assign(new Error('Für den Wechsel zwischen Einzel- und Team-Spiel bitte einen neuen Abend anlegen.'),{statusCode:409});
   }
   const notes = optionalText(payload.notes);
@@ -648,7 +653,8 @@ async function reopenSession(sessionId) {
 
 async function replaceSessionPlayers(sessionId, memberIds) {
   await assertSessionOpen(sessionId);
-  if((await pool.query('SELECT game_type FROM sessions WHERE id=$1',[sessionId])).rows[0]?.game_type==='Team-Spiel') throw Object.assign(new Error('Bitte die Teams des Abends bearbeiten.'),{statusCode:409});
+  if(isTeamGame((await pool.query('SELECT game_type FROM sessions WHERE id=$1',[sessionId])).rows[0]?.game_type)) throw Object.assign(new Error('Bitte die Teams des Abends bearbeiten.'),{statusCode:409});
+  if(await getTournament(sessionId)) throw Object.assign(new Error('Bitte zuerst den Turnierplan zurücksetzen, um die Teilnehmer zu ändern.'),{statusCode:409});
   const uniqueIds = toIntegerList(memberIds);
 
   await withTransaction(async (client) => {
@@ -711,6 +717,8 @@ async function deleteEmptyBoard(boardId) {
   await assertBoardSessionOpen(boardId);
   return withTransaction(async (client) => {
     await client.query('SELECT id FROM boards WHERE id=$1 FOR UPDATE', [boardId]);
+    const planned=await client.query("SELECT 1 FROM tournaments t JOIN boards b ON b.session_id=t.session_id WHERE b.id=$1 AND EXISTS(SELECT 1 FROM jsonb_array_elements(t.data->'matches') m WHERE (m->>'boardId')::int=$1)",[boardId]);
+    if(planned.rowCount) throw Object.assign(new Error('Diesem Board sind Turnierspiele zugewiesen. Bitte zuerst umplanen.'),{statusCode:409});
     const running = await client.query("SELECT board_id FROM live_boards WHERE board_id=$1 AND status='active'", [boardId]);
     if (running.rows.length) {
       throw Object.assign(new Error('Auf diesem Board läuft noch ein Leg. Bitte zuerst fortsetzen oder im Scoring abbrechen.'), { statusCode: 409 });
@@ -891,7 +899,8 @@ async function getRanking(params) {
   const checkinMode = params.get('checkinMode') || null;
   const finishMode = params.get('finishMode') || null;
   const gameType = params.get('gameType') || 'Training';
-  await assertGameTypeAvailable(gameType);
+  const gameTypes = gameType === 'Gesamtranking' ? ['Training', 'Quartalsturnier'] : [gameType];
+  for (const type of gameTypes) await assertGameTypeAvailable(type);
   const range = periodRange(period, selectedDate);
 
   const result = await pool.query(
@@ -923,7 +932,7 @@ async function getRanking(params) {
           AND ($3::text IS NULL OR se.game_mode = $3)
           AND ($4::text IS NULL OR se.checkin_mode = $4)
           AND ($5::text IS NULL OR se.finish_mode = $5)
-        AND se.game_type = $6
+        AND se.game_type = ANY($6::text[])
         AND (se.game_type <> 'Test' OR EXISTS (SELECT 1 FROM app_settings WHERE key = 'developmentMode' AND value = 'true'))
           AND (s.won = TRUE OR s.darts IS NOT NULL OR s.average IS NOT NULL)
       ),
@@ -955,7 +964,7 @@ async function getRanking(params) {
       FROM aggregated
       ORDER BY rank
     `,
-    [range.start, range.end, gameMode, checkinMode, finishMode, gameType]
+    [range.start, range.end, gameMode, checkinMode, finishMode, gameTypes]
   );
 
   const specialEventResult = await pool.query(
@@ -979,17 +988,17 @@ async function getRanking(params) {
         AND ($3::text IS NULL OR se.game_mode = $3)
         AND ($4::text IS NULL OR se.checkin_mode = $4)
         AND ($5::text IS NULL OR se.finish_mode = $5)
-        AND se.game_type = $6
+        AND se.game_type = ANY($6::text[])
         AND (se.game_type <> 'Test' OR EXISTS (SELECT 1 FROM app_settings WHERE key = 'developmentMode' AND value = 'true'))
       ORDER BY se.played_on DESC, e.value DESC NULLS LAST, m.name, e.round_number, e.leg_number
     `,
-    [range.start, range.end, gameMode, checkinMode, finishMode, gameType]
+    [range.start, range.end, gameMode, checkinMode, finishMode, gameTypes]
   );
 
   for(const row of result.rows) {
     row.roster=[...new Map((row.rosters||[]).flat().map(m=>[m.id,m])).values()];delete row.rosters;
   }
-  if(gameType==='Team-Spiel') {
+  if(isTeamGame(gameType)) {
     const identities=(await pool.query("SELECT participant_member_id,COALESCE('team:'||team_id,'named:'||lower(name)) AS key FROM session_teams")).rows;
     const representative=new Map();const keyById=new Map(identities.map(t=>[t.participant_member_id,t.key]));
     for(const row of result.rows) representative.set(keyById.get(row.memberId),row.memberId);
@@ -1196,6 +1205,12 @@ async function handleRequest(request, response) {
     return;
   }
 
+  const tournamentMatch = path.match(/^\/api\/sessions\/(\d+)\/tournament$/);
+  if (tournamentMatch && request.method === 'PUT') {
+    sendJson(response, 200, await changeTournament(Number(tournamentMatch[1]), await readBody(request)));
+    return;
+  }
+
   const sessionPlayersMatch = path.match(/^\/api\/sessions\/(\d+)\/players$/);
   if (sessionPlayersMatch && request.method === 'PUT') {
     const body = await readBody(request);
@@ -1292,6 +1307,7 @@ async function start() {
   for (let attempt = 1; attempt <= 30; attempt += 1) {
     try {
       await migrate();
+      await migrateTournament();
       lastError = null;
       break;
     } catch (error) {

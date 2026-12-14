@@ -1,0 +1,303 @@
+function tournamentBestOfOptions(wins) {
+ return Array.from({length:20},(_,i)=>`<option value="${i+1}" ${i+1===wins?'selected':''}>Best of ${2*i+1} Legs</option>`).join('');
+}
+function isTeamGame(type) { return ['Team-Spiel','Teams-Turnier'].includes(type); }
+function isTournament(type=state.activeSession?.gameType) { return ['Turnier','Quartalsturnier','Teams-Turnier'].includes(type); }
+function tournamentOptions(n) {
+ const list=[];for(let groups=1;groups<=Math.floor(n/3);groups++)for(let slots=2;slots<=n;slots*=2)if(slots%groups===0&&slots/groups<=Math.floor(n/groups))list.push({groups,slots});return list;
+}
+function tournamentName(id) { return state.activeSession.players.find(p=>p.id===id)?.name || 'Noch offen'; }
+function tournamentRoundName(slots) { return ({2:'Finale',4:'Halbfinale',8:'Viertelfinale',16:'Achtelfinale'})[slots] || `Runde der ${slots}`; }
+function tournamentMatchLabel(m) { return m.phase==='group'?`Spiel ${m.id.slice(1)}`:`${tournamentRoundName(state.activeSession.tournament.config.koSlots/(2**m.round))} ${Number(m.id.split('-')[1])+1}`; }
+function tournamentSource(source) { return source.winner?`Sieger ${tournamentMatchLabel(state.activeSession.tournament.matches.find(m=>m.id===source.winner))}`:`${source.rank+1}. Gruppe ${source.group+1}`; }
+function tournamentPanel() {
+ if(!isTournament())return '';
+ const t=state.activeSession.tournament,n=state.activeSession.players.length;
+ const options=tournamentOptions(n),locked=state.activeSession.closed||t?.matches.some(m=>m.status!=='pending');
+ const groupCount=t?.config.groupCount||options.filter(o=>o.groups<=state.activeSession.boards.length).at(-1)?.groups||1;
+ const koSlots=t?.config.koSlots||options.find(o=>o.groups===groupCount)?.slots||2;
+ return `<section class="panel tournament-panel"><h2>Turnierplan</h2>${t&&!locked?'<button type="button" class="button secondary" id="tReset">Plan zurücksetzen / Teilnehmer ändern</button>':''}
+ ${!options.length?'<p>Bitte mindestens drei Teilnehmer speichern.</p>':`
+ <form id="tournamentConfig"><div class="tournament-settings">
+ <label>Gruppen<select id="tGroupCount" ${locked?'disabled':''}>${[...new Set(options.map(o=>o.groups))].map(g=>`<option ${g===groupCount?'selected':''}>${g}</option>`).join('')}</select></label>
+ <label>KO-Start<select id="tKoSlots" ${locked?'disabled':''}>${options.filter(o=>o.groups===groupCount).map(o=>`<option value="${o.slots}" ${o.slots===koSlots?'selected':''}>${tournamentRoundName(o.slots)} (${o.slots})</option>`).join('')}</select></label>
+ <label>Gruppenphase<select id="tGroupLegs" ${locked?'disabled':''}>${tournamentBestOfOptions(t?.config.groupLegs||2)}</select></label>
+ <div id="tKoLegs">${tournamentLegInputs(koSlots,t?.config.koLegs,locked)}</div></div>
+ ${locked?'':`<button class="button" type="submit">${t?'Gruppen / Spielplan übernehmen':'Gruppen zufällig erstellen'}</button> ${t?'<button class="button secondary" id="tShuffle" type="button">Neu auslosen</button>':''}`}
+ </form>`}
+ ${t?`<div class="tournament-groups">${t.groups.map((ids,g)=>`<section><h3>Gruppe ${g+1}</h3>
+ ${!locked?ids.map(id=>`<label class="tournament-assignment">${escapeHtml(tournamentName(id))}<select data-t-group="${id}">${t.groups.map((_,i)=>`<option value="${i}" ${i===g?'selected':''}>Gruppe ${i+1}</option>`).join('')}</select></label>`).join(''):''}
+ <table><thead><tr><th>Platz</th><th>Name</th><th>Punkte</th><th>Legs</th></tr></thead><tbody>${t.tables[g].map(r=>`<tr><td>${r.rank}${r.tied?' *':''}</td><td>${escapeHtml(tournamentName(r.id))}</td><td>${r.points}</td><td>${r.for}:${r.against}</td></tr>`).join('')}</tbody></table>
+ ${t.tables[g].some(r=>r.tied)?`<p>Gleichstand auch nach direktem Vergleich. Platzierung noch offen.</p>${!state.activeSession.closed?`<button class="button secondary" data-t-tie="${g}">Entscheidung eintragen</button>`:''}`:''}</section>`).join('')}</div>
+ <h3>Gruppenspiele</h3>${tournamentMatchList(t.matches.filter(m=>m.phase==='group'))}
+ <h3>KO-Spielplan</h3><div class="tournament-bracket">${Array.from({length:Math.log2(t.config.koSlots)},(_,r)=>`<section><h4>${tournamentRoundName(t.config.koSlots/(2**r))}</h4>${tournamentMatchList(t.matches.filter(m=>m.phase==='ko'&&m.round===r))}</section>`).join('')}</div>`:''}</section>`;
+}
+function tournamentLegInputs(slots,values=[],locked=false){return Array.from({length:Math.log2(slots)},(_,r)=>`<label>${tournamentRoundName(slots/(2**r))}<select data-t-ko-leg ${locked?'disabled':''}>${tournamentBestOfOptions(values?.[r]||3)}</select></label>`).join('');}
+function tournamentMatchList(matches,play=false){return `<div class="tournament-matches">${matches.map((m,i)=>`<article class="tournament-match"><div><strong>${m.phase==='group'?`Gruppe ${m.group+1} · `:''}${tournamentMatchLabel(m)}</strong> · ${m.status==='done'?'Beendet':m.status==='active'?'Läuft':play&&i===0?'Nächstes Spiel':'Geplant'}<p>${m.players.map((id,j)=>escapeHtml(id?tournamentName(id):tournamentSource(m.sources[j]))).join(' – ')}</p><small>${m.wins.join(':')} · Best of ${m.legsToWin*2-1} Legs</small></div>
+ <div><label>Board<select data-t-board="${m.id}" ${m.status!=='pending'||state.activeSession.closed?'disabled':''}>${state.activeSession.boards.map(b=>`<option value="${b.id}" ${b.id===m.boardId?'selected':''}>Board ${b.boardNumber}</option>`).join('')}</select></label>
+ ${play&&m.status!=='done'&&m.players.every(Boolean)&&!(m.phase==='ko'&&state.activeSession.tournament.matches.some(x=>x.phase==='group'&&x.status!=='done'))&&!state.activeSession.closed?`${m.status==='pending'?`<label>Ausbullen gewonnen<select data-t-bull="${m.id}"><option value="">Bitte auswählen</option>${m.players.map(id=>`<option value="${id}">${escapeHtml(tournamentName(id))}</option>`).join('')}</select></label>`:''}<button type="button" class="button" data-t-play="${m.id}">${m.status==='active'?'Scoring fortsetzen':'Spiel starten'}</button>`:''}</div></article>`).join('')}</div>`;}
+async function tournamentChange(payload){const t=state.activeSession.tournament;return api(`/sessions/${state.activeSession.id}/tournament`,{method:'PUT',body:JSON.stringify({...payload,revision:t?.revision,clientId:boardClientId()})});}
+function attachTournamentHandlers(){
+ const protect=fn=>async e=>{try{await fn(e);}catch(error){showToast(error.message);}};
+ document.querySelector('#tReset')?.addEventListener('click',protect(async()=>{if(!window.confirm('Turnierplan zurücksetzen? Die Teilnehmer bleiben erhalten.'))return;await tournamentChange({action:'reset'});await loadSession(state.activeSession.id);render();}));
+ document.querySelectorAll('[data-t-tie]').forEach(e=>e.addEventListener('click',protect(async()=>{const group=Number(e.dataset.tTie);const rows=state.activeSession.tournament.tables[group];const text=window.prompt('Nach sportlicher Entscheidung die Reihenfolge der Nummern eingeben, durch Komma getrennt. Nur gleichplatzierte Teilnehmer dürfen wechseln.\n'+rows.map((r,i)=>`${i+1}: ${tournamentName(r.id)}`).join('\n'),rows.map((r,i)=>i+1).join(','));if(text===null)return;const order=text.split(',').map(s=>rows[Number(s.trim())-1]?.id);await tournamentChange({action:'tie',group,order});await loadSession(state.activeSession.id);render();})));
+ const count=document.querySelector('#tGroupCount'),slots=document.querySelector('#tKoSlots');
+ count?.addEventListener('change',()=>{slots.innerHTML=tournamentOptions(state.activeSession.players.length).filter(o=>o.groups===Number(count.value)).map(o=>`<option value="${o.slots}">${tournamentRoundName(o.slots)} (${o.slots})</option>`).join('');document.querySelector('#tKoLegs').innerHTML=tournamentLegInputs(Number(slots.value));});
+ slots?.addEventListener('change',()=>{document.querySelector('#tKoLegs').innerHTML=tournamentLegInputs(Number(slots.value));});
+ const configure=async random=>{
+  const config={groupCount:Number(count.value),koSlots:Number(slots.value),groupLegs:Number(document.querySelector('#tGroupLegs').value),koLegs:[...document.querySelectorAll('[data-t-ko-leg]')].map(e=>Number(e.value))};
+  if(!random&&state.activeSession.tournament&&config.groupCount===state.activeSession.tournament.groups.length){config.groups=Array.from({length:config.groupCount},()=>[]);document.querySelectorAll('[data-t-group]').forEach(e=>config.groups[Number(e.value)].push(Number(e.dataset.tGroup)));}
+  await tournamentChange({action:'configure',config});await loadSession(state.activeSession.id);render();
+ };
+ document.querySelector('#tournamentConfig')?.addEventListener('submit',protect(async e=>{e.preventDefault();await configure(false);}));
+ document.querySelector('#tShuffle')?.addEventListener('click',protect(()=>configure(true)));
+ document.querySelectorAll('[data-t-board]').forEach(e=>e.addEventListener('change',protect(async()=>{await tournamentChange({action:'move',matchId:e.dataset.tBoard,boardId:Number(e.value)});await loadSession(state.activeSession.id);render();})));
+ document.querySelectorAll('[data-t-play]').forEach(e=>e.addEventListener('click',protect(async()=>{
+  const id=e.dataset.tPlay;const original=state.activeSession.tournament.matches.find(m=>m.id===id);
+  if(tournamentManualDraft(original).dirty){e.disabled=true;try{await saveTournamentManual(original);}finally{if(e.isConnected)e.disabled=false;}return;}
+  if(original.status==='done')return;
+  if(!discardTournamentManual(original))return;
+  if(original.status==='active') {
+    if(!(await checkLiveBeforeScoring(original.boardId)))return;
+    state.activeSession.tournament=await tournamentChange({action:'sync',matchId:id});
+    if(state.activeSession.tournament.matches.find(m=>m.id===id).status==='done'){render();return;}
+  }
+  const t=await tournamentChange({action:'start',matchId:id,bullWinner:Number(document.querySelector(`[data-t-bull="${id}"]`)?.value)});
+  await loadSession(state.activeSession.id);const m=t.matches.find(m=>m.id===id);state.activeSession.tournament=t;
+  const board=state.activeSession.boards.find(b=>b.id===m.boardId);state.boardDrafts[m.boardId]=getStoredRounds(board);
+  const rounds=state.boardDrafts[m.boardId];
+  if(!rounds[m.roundIndex]||!rounds[m.roundIndex].players.some(p=>m.players.includes(p.memberId))){rounds[m.roundIndex]={games:[1],players:m.players.map(memberId=>({memberId,stats:emptyGameStats(1)})),specialEvents:[]};}
+  await startScoring(m.boardId,m);
+ })));
+}
+function tournamentBoardKey(boardId) { return `${state.activeSession.id}:${boardId}`; }
+function selectTournamentBoardMatch(boardId, matchId, confirmChange = message => window.confirm(message)) {
+ const key=tournamentBoardKey(boardId),previous=state.tournamentBoardSelection?.[key];
+ const match=state.activeSession.tournament.matches.find(m=>m.id===matchId&&m.boardId===boardId);
+ if(!match||tournamentCorrectionLocked(match)||!match.players.every(Boolean))return false;
+ const active=state.activeSession.tournament.matches.find(m=>m.boardId===boardId&&m.status==='active');
+ if(previous?.matchId===matchId)return true;
+ if((previous&&previous.matchId!==matchId)||(active&&active.id!==matchId)) {
+  const message=active&&active.id!==matchId
+   ? 'Auf diesem Board läuft bereits ein Spiel. Die bisherigen Ergebnisse bleiben erhalten. Ein anderes Spiel kann erst nach dessen Abschluss gestartet werden.\n\nTrotzdem ein anderes Spiel auswählen?'
+   : 'Ein anderes Spiel auswählen?\n\nDie noch nicht gespeicherte Auswahl zum Ausbullen wird verworfen. Gespeicherte Ergebnisse bleiben erhalten.';
+  const dirty=previous&&state.tournamentManualDrafts?.[`${state.activeSession.id}:${previous.matchId}`]?.dirty;
+  if(!confirmChange(message+(dirty?'\n\nUngespeicherte manuelle Eingaben werden ebenfalls verworfen.':'')))return false;
+  if(previous&&state.tournamentManualDrafts)delete state.tournamentManualDrafts[`${state.activeSession.id}:${previous.matchId}`];
+ }
+ state.tournamentBoardSelection||={};state.tournamentBoardSelection[key]={matchId,bullWinner:null};return true;
+}
+function tournamentBoardMatches(boardId) {
+ const order=m=>m.status==='done'?3:m.status==='active'?0:m.players.every(Boolean)?1:2;
+ return (state.activeSession.tournament?.matches||[]).filter(m=>m.boardId===boardId).sort((a,b)=>order(a)-order(b));
+}
+function tournamentBoardCards(board) {
+ const t=state.activeSession.tournament,matches=tournamentBoardMatches(board.id);
+ const key=tournamentBoardKey(board.id);let selected=state.tournamentBoardSelection?.[key];
+ if(selected&&!matches.some(m=>m.id===selected.matchId&&!tournamentCorrectionLocked(m))) { delete state.tournamentBoardSelection[key];selected=null; }
+ const active=matches.find(m=>m.status==='active'),groupsOpen=t?.matches.some(m=>m.phase==='group'&&m.status!=='done');
+ const next=matches.find(m=>m.status!=='done'&&m.players.every(Boolean)&&!(m.phase==='ko'&&groupsOpen));
+ if(!matches.length)return '<p>Aktuell keine Spiele zugewiesen.</p>';
+ return `<p class="compact-meta">Eine Spielzeile antippen, anschließend den Gewinner des Ausbullens angeben.</p><div class="tournament-matches">${matches.map(m=>{
+  const chosen=selected?.matchId===m.id,done=m.status==='done',ready=m.players.every(Boolean)&&!(m.phase==='ko'&&groupsOpen),otherActive=active&&active.id!==m.id;
+  return `<article class="tournament-match tournament-board-match ${chosen?'is-selected':''} ${done?'is-completed':''}" ${!chosen&&ready&&!tournamentCorrectionLocked(m)&&!state.activeSession.closed?`data-t-select="${m.id}" role="button" tabindex="0" aria-label="${escapeHtml(m.players.map(tournamentName).join(' gegen '))} auswählen"`:''}><div><strong>${m.phase==='group'?`Gruppe ${m.group+1} · `:''}${tournamentMatchLabel(m)}</strong> · ${done?'Beendet':m.status==='active'?'Läuft':m===next?'Nächstes Spiel':'Geplant'}${tournamentCorrectionLocked(m)?'<small class="compact-meta"> · Korrektur gesperrt: Folgespiel gestartet</small>':''}<p>${m.players.map((id,j)=>escapeHtml(id?tournamentName(id):tournamentSource(m.sources[j]))).join(' – ')}</p><small>${m.wins.join(':')} · Best of ${m.legsToWin*2-1} Legs</small></div>
+  ${tournamentCorrectionLocked(m)||state.activeSession.closed?'':`<div class="tournament-board-selection">${chosen?`${m.status==='pending'?`<label>Ausbullen gewonnen<select data-t-bull="${m.id}"><option value="">Bitte auswählen</option>${m.players.map(id=>`<option value="${id}" ${selected.bullWinner===id?'selected':''}>${escapeHtml(tournamentName(id))}</option>`).join('')}</select></label>`:`<span class="compact-meta">Ausbullen: ${escapeHtml(tournamentName(m.bullWinner))}</span>`}
+  ${otherActive?'<span class="compact-meta">Bitte zuerst das laufende Spiel abschließen.</span>':''}<button type="button" class="button" data-t-play="${m.id}" ${otherActive||done||(m.status==='pending'&&!selected.bullWinner)?'disabled':''}>Scoring</button>`:`${!ready?'<small>Wartet auf Ergebnisse der vorherigen Phase.</small>':''}`}</div>`}${chosen&&!tournamentCorrectionLocked(m)&&!state.activeSession.closed?tournamentManualTable(m):''}</article>`;
+ }).join('')}</div>`;
+}
+function renderTournamentBoard(board){
+ app.innerHTML=`<section class="panel tournament-board-header"><button class="button secondary" id="backToSessionButton">Zurück zur Board Übersicht</button><h2>Board ${board.boardNumber} · Turnier</h2><button class="button secondary" id="tRefresh">Spielplan aktualisieren</button></section>${tournamentBoardCards(board)}`;
+ attachBoardPageHandlers(board.id);attachTournamentHandlers();attachTournamentManualHandlers(board);
+ document.querySelectorAll('[data-t-select]').forEach(row=>{
+  const select=()=>{if(selectTournamentBoardMatch(board.id,row.dataset.tSelect))renderTournamentBoard(board);};
+  row.addEventListener('click',select);
+  row.addEventListener('keydown',event=>{if(event.target===row&&(event.key==='Enter'||event.key===' ')){event.preventDefault();select();}});
+ });
+ document.querySelectorAll('[data-t-bull]').forEach(input=>input.addEventListener('change',()=>{
+  const selected=state.tournamentBoardSelection?.[tournamentBoardKey(board.id)];if(!selected||selected.matchId!==input.dataset.tBull)return;
+  selected.bullWinner=Number(input.value)||null;
+  const otherActive=state.activeSession.tournament.matches.some(m=>m.boardId===board.id&&m.status==='active'&&m.id!==selected.matchId);
+  document.querySelector(`[data-t-play="${selected.matchId}"]`).disabled=otherActive||!selected.bullWinner;
+ }));
+ document.querySelector('#tRefresh').addEventListener('click',async()=>{try{await loadSession(state.activeSession.id);render();}catch(e){showToast(e.message);}});
+}
+
+function tournamentResultName(session,id) { return session.players.find(p=>p.id===id)?.name || 'Noch offen'; }
+function tournamentResultSource(t,s) {
+ if(!s.winner)return `${s.rank+1}. Gruppe ${s.group+1}`;
+ const m=t.matches.find(m=>m.id===s.winner);
+ return `Sieger ${tournamentRoundName(t.config.koSlots/(2**m.round))} ${Number(m.id.split('-')[1])+1}`;
+}
+function tournamentTreeGraphic(session) {
+ const t=session.tournament,depth=Math.log2(t.config.koSlots),cardWidth=228,gap=44,cardHeight=94,step=126;
+ const width=(depth+1)*(cardWidth+gap)+20,height=Math.max(210,t.config.koSlots/2*step+70);
+ const color=key=>designColor(key),nodes=new Map();let lines='',cards='',heads='';
+ const text=(x,y,value,size=14,fill=color('ink'),weight=500,max=29)=>`<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" font-weight="${weight}" ${String(value).length>max?`textLength="${cardWidth-44}" lengthAdjust="spacingAndGlyphs"`:''}>${escapeHtml(value)}</text>`;
+ for(let r=0;r<depth;r++) {
+  const x=10+r*(cardWidth+gap);
+  heads+=text(x,25,tournamentRoundName(t.config.koSlots/(2**r)),17,color('club'),700);
+  t.matches.filter(m=>m.phase==='ko'&&m.round===r).forEach((m,i)=>{
+   const cy=60+step*((i+.5)*(2**r));nodes.set(m.id,{x,cy});
+   if(r>0)for(const source of m.sources){const p=nodes.get(source.winner);if(p)lines+=`<path d="M${p.x+cardWidth},${p.cy} H${x-gap/2} V${cy} H${x}"/>`;}
+   cards+=`<g><title>${escapeHtml(m.players.map((id,j)=>id?tournamentResultName(session,id):tournamentResultSource(t,m.sources[j])).join(' – '))}</title><rect x="${x}" y="${cy-cardHeight/2}" width="${cardWidth}" height="${cardHeight}" rx="7" fill="${color('panel')}" stroke="${color('line')}"/>`;
+   m.players.forEach((id,j)=>{
+    const y=cy-cardHeight/2+24+j*35,won=m.winner===id&&id;
+    if(won)cards+=`<rect x="${x+1}" y="${y-19}" width="${cardWidth-2}" height="34" rx="4" fill="${color('club-soft')}"/>`;
+    cards+=text(x+9,y,id?tournamentResultName(session,id):tournamentResultSource(t,m.sources[j]),14,color('ink'),won?800:500);
+    cards+=`<text x="${x+cardWidth-10}" y="${y}" text-anchor="end" font-size="17" font-weight="800" fill="${color('club')}">${m.status==='pending'?'–':m.wins[j]}</text>`;
+   });
+   cards+=text(x+9,cy+cardHeight/2-5,`Best of ${m.legsToWin*2-1} Legs`,10,color('muted'))+'</g>';
+  });
+ }
+ const final=t.matches.find(m=>m.phase==='ko'&&m.round===depth-1),p=nodes.get(final.id),x=10+depth*(cardWidth+gap);
+ heads+=text(x,25,'Turniersieger',17,color('club'),700);
+ lines+=`<path d="M${p.x+cardWidth},${p.cy} H${x}"/>`;
+ cards+=`<rect x="${x}" y="${p.cy-29}" width="${cardWidth}" height="58" rx="7" fill="${color('club-soft')}" stroke="${color('gold')}" stroke-width="2"/>`+text(x+10,p.cy+5,final.winner?tournamentResultName(session,final.winner):'Noch offen',16,color('club'),800);
+ return {width,height,body:`<g font-family="Arial,sans-serif">${heads}<g fill="none" stroke="${color('club')}" stroke-width="2">${lines}</g>${cards}</g>`};
+}
+function tournamentGroupResults(session) {
+ const t=session.tournament;
+ return `<div class="tournament-result-groups">${t.tables.map((rows,g)=>`<section class="panel"><h3>Gruppe ${g+1}</h3><div class="table-wrap"><table class="tournament-result-table"><thead><tr><th>Platz</th><th>${isTeamGame(session.gameType)?'Team':'Spieler'}</th><th>Siege</th><th>Legs</th><th>+/−</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.tied?'=':r.rank+'.'}</td><td>${escapeHtml(tournamentResultName(session,r.id))}${session.players.find(p=>p.id===r.id)?.roster?.length?`<small class="ranking-roster">${session.players.find(p=>p.id===r.id).roster.map(p=>escapeHtml(p.name)).join(' · ')}</small>`:''}</td><td>${r.points}</td><td>${r.for}:${r.against}</td><td>${r.for-r.against>0?'+':''}${r.for-r.against}</td></tr>`).join('')}</tbody></table></div><h4 class="tournament-results-subtitle">Ergebnisse</h4><div class="tournament-group-results">${t.matches.filter(m=>m.phase==='group'&&m.group===g).map(m=>`<div><span class="${m.winner===m.players[0]?'is-winner':''}">${escapeHtml(tournamentResultName(session,m.players[0]))}</span><strong>${m.status==='pending'?'– : –':m.wins.join(' : ')}</strong><span class="${m.winner===m.players[1]?'is-winner':''}">${escapeHtml(tournamentResultName(session,m.players[1]))}</span></div>`).join('')}</div></section>`).join('')}</div>`;
+}
+function renderTournamentDayResults(ranking) {
+ const session=ranking.tournamentSession;
+ if(!session?.tournament)return '<div class="empty-state">Noch kein Turnierplan angelegt.</div>';
+ const tree=tournamentTreeGraphic(session);
+ return `<section class="ranking-strip"><div><h2>Turnierergebnisse ${escapeHtml(ranking.label)}</h2><div class="compact-meta">${session.players.length} ${participantLabel(session)} · ${escapeHtml(session.gameMode)} · ${escapeHtml(session.checkinMode)} · ${escapeHtml(session.finishMode)}</div></div><button class="button secondary compact-button" data-share-ranking="day">Bild teilen</button></section><section class="panel"><h3>KO-Phase</h3><div class="tournament-tree-scroll" tabindex="0" role="region" aria-label="KO-Baum, horizontal scrollbar"><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="KO-Ergebnisse bis zum Turniersieger" viewBox="0 0 ${tree.width} ${tree.height}" style="width:100%;min-width:${Math.min(tree.width,1000)}px;display:block">${tree.body}</svg></div></section><h2 class="tournament-results-subtitle">Gruppenphase</h2>${tournamentGroupResults(session)}${renderSpecialEvents(ranking)}`;
+}
+async function shareTournamentResults(ranking) {
+ const session=ranking.tournamentSession,t=session.tournament,tree=tournamentTreeGraphic(session);
+ const width=Math.max(1100,tree.width),col=(width-60)/2;let body='',y=tree.height+150;
+ const txt=(x,y,s,size=15)=>`<text x="${x}" y="${y}" font-family="Arial,sans-serif" font-size="${size}" fill="${designColor('ink')}">${escapeHtml(s)}</text>`;
+ for(let g=0;g<t.groups.length;g+=2){let block=0;for(let j=g;j<Math.min(g+2,t.groups.length);j++){
+  const x=20+(j%2)*(col+20),rows=t.tables[j],matches=t.matches.filter(m=>m.phase==='group'&&m.group===j);let yy=y;
+  body+=txt(x,yy,`Gruppe ${j+1}`,22);yy+=30;body+=txt(x,yy,'Platz / Spieler oder Team',15)+txt(x+col-145,yy,'Siege     Legs',15);yy+=28;
+  for(const r of rows){body+=txt(x,yy,`${r.tied?'=':r.rank+'.'} ${tournamentResultName(session,r.id)}`)+txt(x+col-130,yy,`${r.points}         ${r.for}:${r.against}`);yy+=25;
+   const roster=session.players.find(p=>p.id===r.id)?.roster||[];for(const member of roster){body+=txt(x+15,yy,member.name,12);yy+=17;}}
+  yy+=12;body+=txt(x,yy,'Ergebnisse',17);yy+=26;
+  for(const m of matches){body+=txt(x,yy,`${tournamentResultName(session,m.players[0])}  ${m.status==='pending'?'– : –':m.wins.join(':')}  ${tournamentResultName(session,m.players[1])}`,14);yy+=25;}
+  block=Math.max(block,yy-y);
+ }y+=block+40;}
+ const specialLines=rankingSpecialLines(ranking);
+ if(specialLines.length){body+=txt(20,y,'Sonderwertungen',22);y+=30;for(const line of specialLines){body+=txt(20,y,line,15);y+=25;}y+=15;}
+ const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${y+20}"><rect width="100%" height="100%" fill="${designColor('panel')}"/><rect width="100%" height="54" fill="${designColor('club-dark')}"/><text x="20" y="34" font-family="Arial,sans-serif" font-size="22" fill="${designColor('header-text')}">${escapeHtml(state.settings.clubName||'Mein Verein')} · Abteilung Darts</text>${txt(20,92,'Turnierergebnisse '+ranking.label,26)}<g transform="translate(0,110)">${tree.body}</g>${body}</svg>`;
+ const img=await loadCanvasImage('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg));if(!img)throw new Error('Turnierbild konnte nicht erstellt werden.');
+ const canvas=document.createElement('canvas');canvas.width=width;canvas.height=y+20;const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
+ const logo=await loadCanvasImage(clubLogoUrl());if(logo){const scale=Math.min(80/logo.width,42/logo.height);ctx.drawImage(logo,width-95,6,logo.width*scale,logo.height*scale);}
+ const blob=await canvasBlob(canvas);if(!blob)throw new Error('Turnierbild konnte nicht erstellt werden.');const file=new File([blob],'Turnierergebnisse-'+dateOnly(session.playedOn)+'.png',{type:'image/png'});
+ if(navigator.canShare?.({files:[file]})){await navigator.share({title:'Turnierergebnisse',files:[file]});showToast('Turnierbild geteilt');}
+ else{const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=file.name;link.click();URL.revokeObjectURL(url);showToast('Turnierbild heruntergeladen');}
+}
+
+function tournamentManualKey(m) { return `${state.activeSession.id}:${m.id}`; }
+function tournamentManualDraft(m) {
+ state.tournamentManualDrafts||={};const key=tournamentManualKey(m);
+ const board=state.activeSession.boards.find(b=>b.id===m.boardId),scores=board.scores||[];
+ const signature=boardScoreSignature(scores),specialSignature=JSON.stringify(board.specialEvents||[]);
+ const sourceKey=JSON.stringify([m.boardId,m.roundIndex,m.players,m.legsToWin]);
+ const cached=state.tournamentManualDrafts[key];
+ // Scoring renders the board before saving, so a clean draft may still contain the previous leg.
+ // Refresh it from persisted scores once loading completes, but never discard manual edits.
+ if(!cached||(!cached.dirty&&(cached.signature!==signature||cached.specialSignature!==specialSignature||cached.sourceKey!==sourceKey))) {
+  const existing=Number.isInteger(m.roundIndex)?scores.filter(s=>s.roundNumber===m.roundIndex+1):[];
+  const numbers=[...new Set(existing.map(s=>s.legNumber))].sort((a,b)=>a-b);
+  state.tournamentManualDrafts[key]={dirty:false,sourceKey,specialSignature,specialEvents:(board.specialEvents||[]).filter(e=>e.roundNumber===m.roundIndex+1).map(e=>({...e,gameIndex:numbers.indexOf(e.legNumber)})),signature:boardScoreSignature(scores),legs:Array.from({length:m.legsToWin*2-1},(_,i)=>m.players.map(id=>{
+   const s=existing.find(s=>s.legNumber===numbers[i]&&s.memberId===id);
+   return {won:Boolean(s?.won),darts:s?.darts??'',average:s?.average??''};
+  }))};
+ }
+ return state.tournamentManualDrafts[key];
+}
+function tournamentManualTable(m) {
+ const draft=tournamentManualDraft(m),n=draft.legs.length;
+ return `<form class="tournament-manual" data-t-manual="${m.id}"><div class="table-wrap" data-scrollable-table><table class="round-table" data-leg-count="${n}" style="min-width:${330+n*240}px"><colgroup><col class="t-manual-name">${Array.from({length:n*3},()=>'<col>').join('')}<col class="t-manual-special"></colgroup><thead><tr><th rowspan="2">${participantLabel()}</th><th class="score-group" colspan="${n}">Gewonnen</th><th class="score-group darts-group" colspan="${n}">Darts</th><th class="score-group average-group" colspan="${n}">Average</th><th rowspan="2">Sonder-<br>wertungen</th></tr><tr>${[0,1,2].map(()=>Array.from({length:n},(_,i)=>`<th>${i+1}. Leg</th>`).join('')).join('')}</tr></thead><tbody>${m.players.map((id,p)=>`<tr><th>${escapeHtml(tournamentName(id))}</th>${['won','darts','average'].map(field=>draft.legs.map((leg,i)=>`<td class="${field==='won'?'win-column':field==='darts'?'darts-column':'average-column'}"><input class="${field==='won'?'':'score-input'}" data-t-manual-field="${field}" data-leg="${i}" data-player="${p}" aria-label="${escapeHtml(tournamentName(id))}, ${i+1}. Leg, ${field==='won'?'Gewonnen':field==='darts'?'Darts':'Average'}" ${field==='won'?`type="checkbox" ${leg[p].won?'checked':''}`:`type="number" min="${field==='darts'?1:0}" ${field==='darts'?'step="1"':'max="180" step="0.1"'} inputmode="decimal" value="${escapeHtml(leg[p][field])}"`}></td>`).join('')).join('')}<td data-t-special-cell="${p}">${tournamentManualSpecialMenu(m,p)}</td></tr>`).join('')}</tbody></table></div><small class="compact-meta">Nur gespielte Legs ausfüllen. Den Sieger eines Legs kannst du durch erneutes Antippen wieder entfernen.</small></form>`;
+}
+function validateTournamentManual(m,legs) {
+ const wins=[0,0];let gap=false,ended=false;
+ for(const leg of legs){
+  const filled=leg.some(s=>s.won||s.darts!==''||s.average!=='');
+  if(!filled){gap=true;continue;}
+  if(gap)throw new Error('Bitte die Legs der Reihe nach ausfüllen.');
+  if(ended)throw new Error('Nach dem entscheidenden Leg dürfen keine weiteren Legs eingetragen werden.');
+  if(leg.filter(s=>s.won).length!==1)throw new Error('Bitte für jedes ausgefüllte Leg genau einen Sieger auswählen.');
+  for(const s of leg){if(s.darts!==''&&(!Number.isInteger(Number(s.darts))||Number(s.darts)<1))throw new Error('Darts müssen eine positive ganze Zahl sein.');if(s.average!==''&&(!Number.isFinite(Number(s.average))||Number(s.average)<0||Number(s.average)>180))throw new Error('Der Average muss zwischen 0 und 180 liegen.');}
+  const winner=leg.findIndex(s=>s.won);wins[winner]++;ended=wins[winner]===m.legsToWin;
+ }
+ return wins;
+}
+function discardTournamentManual(m) {
+ const draft=state.tournamentManualDrafts?.[tournamentManualKey(m)];
+ if(draft?.dirty&&!window.confirm('Ungespeicherte manuelle Eingaben verwerfen?'))return false;
+ if(draft)delete state.tournamentManualDrafts[tournamentManualKey(m)];return true;
+}
+async function saveTournamentManual(m) {
+ const draft=tournamentManualDraft(m);validateTournamentManual(m,draft.legs);
+ if(draft.specialEvents.some(e=>!draft.legs[e.gameIndex]?.some(s=>s.won)))throw new Error('Bitte für jedes Leg mit Sonderwertungen einen Sieger eintragen.');
+ const live=await api(`/boards/${m.boardId}/live`);
+ if(live?.status==='active')throw new Error('Auf diesem Board ist ein Scoring-Leg geöffnet. Bitte zuerst dort übernehmen oder abbrechen.');
+ const fresh=await api(`/sessions/${state.activeSession.id}`),board=fresh.boards.find(b=>b.id===m.boardId);
+ if(boardScoreSignature(board.scores||[])!==draft.signature)throw new Error('Die Board-Ergebnisse wurden inzwischen geändert. Bitte neu laden, bevor du manuell speicherst.');
+ if(JSON.stringify(board.specialEvents||[])!==draft.specialSignature)throw new Error('Die Sonderwertungen wurden inzwischen geändert. Bitte aktualisieren.');
+ if(fresh.tournament.revision!==state.activeSession.tournament.revision)throw new Error('Der Turnierplan wurde inzwischen geändert. Bitte aktualisieren.');
+ if(m.status==='pending') {
+  const bullWinner=state.tournamentBoardSelection?.[tournamentBoardKey(m.boardId)]?.bullWinner;
+  if(!bullWinner)throw new Error('Bitte zuerst den Gewinner des Ausbullens auswählen.');
+  const t=await tournamentChange({action:'start',matchId:m.id,bullWinner});state.activeSession.tournament=t;m=t.matches.find(x=>x.id===m.id);
+ }
+ await tournamentChange({action:'correct',matchId:m.id,legs:draft.legs,specialEvents:draft.specialEvents});
+ delete state.tournamentManualDrafts[tournamentManualKey(m)];delete state.boardDrafts[m.boardId];
+ await loadSession(state.activeSession.id);state.dayRanking=null;render();showToast('Ergebnisse und Turnierplan gespeichert');
+}
+function attachTournamentManualHandlers(board) {
+ document.querySelectorAll('[data-t-manual]').forEach(form=>{
+  const m=state.activeSession.tournament.matches.find(m=>m.id===form.dataset.tManual),draft=tournamentManualDraft(m);
+  attachSpecialMenus(form);
+  form.addEventListener('click',event=>{const button=event.target.closest('[data-t-add-special],[data-t-remove-special]');if(!button)return;try{if(button.dataset.tRemoveSpecial!==undefined)draft.specialEvents.splice(Number(button.dataset.tRemoveSpecial),1);else{const type=button.dataset.tAddSpecial;let value=null;if(type==='HIGH_FINISH'){value=window.prompt('High Finish Punkte eingeben (101 bis 170):');if(value===null)return;}addTournamentManualSpecial(m,Number(button.dataset.player),Number(button.dataset.leg),type,value);}draft.dirty=true;refreshTournamentManualSpecials(form,m);updateTournamentAction(m);}catch(e){showToast(e.message);}});
+  form.addEventListener('input',event=>{
+   const input=event.target,field=input.dataset.tManualField;if(!field)return;
+   const i=Number(input.dataset.leg),p=Number(input.dataset.player),leg=draft.legs[i];draft.dirty=true;updateTournamentAction(m);
+   leg[p][field]=field==='won'?input.checked:input.value;
+   if(field==='won'&&input.checked){leg[1-p].won=false;form.querySelector(`[data-t-manual-field="won"][data-leg="${i}"][data-player="${1-p}"]`).checked=false;}
+   for(let j=0;j<2;j++)if(leg[j].won&&Number(leg[j].darts)>0&&(field==='won'||field==='darts')){
+    leg[j].average=Number((Number(state.activeSession.scoreTarget||state.activeSession.gameMode)*3/Number(leg[j].darts)).toFixed(1));form.querySelector(`[data-t-manual-field="average"][data-leg="${i}"][data-player="${j}"]`).value=leg[j].average;
+   }
+   if(field==='won'){draft.specialEvents=draft.specialEvents.filter(e=>e.eventType!=='HIGH_FINISH'||draft.legs[e.gameIndex]?.[m.players.indexOf(e.memberId)]?.won);refreshTournamentManualSpecials(form,m);}
+  });
+  form.addEventListener('submit',event=>{event.preventDefault();document.querySelector(`[data-t-play="${m.id}"]`)?.click();});
+ });
+ const guard=event=>{const selected=state.tournamentBoardSelection?.[tournamentBoardKey(board.id)],m=state.activeSession.tournament.matches.find(m=>m.id===selected?.matchId);if(m&&!discardTournamentManual(m)){event.preventDefault();event.stopImmediatePropagation();}};
+ for(const id of ['backToSessionButton','tRefresh'])document.querySelector('#'+id)?.addEventListener('click',guard,true);
+}
+
+function tournamentManualSpecialMenu(m,p) {
+ const draft=tournamentManualDraft(m),id=m.players[p],events=draft.specialEvents.map((e,i)=>({...e,index:i})).filter(e=>e.memberId===id);
+ return `<details class="special-menu"><summary aria-label="Sonderwertungen ${escapeHtml(tournamentName(id))}">•••${events.length?`<span class="event-badge">${events.length}</span>`:''}</summary><div class="special-menu-popover"><div class="special-menu-title">${escapeHtml(tournamentName(id))}</div>${draft.legs.map((leg,i)=>`<div class="special-menu-row"><span>${i+1}. Leg</span>${['180','171','HIGH_FINISH'].map(type=>`<button type="button" class="mini-action" data-t-add-special="${type}" data-player="${p}" data-leg="${i}" ${type==='HIGH_FINISH'&&!leg[p].won?'disabled':''}>${type==='HIGH_FINISH'?'High Finish':type}</button>`).join('')}</div>`).join('')}<div class="special-menu-existing">${events.map(e=>e.eventType==='CHIPS'?`<span class="special-event-chip">Chips · ${e.gameIndex+1}. Leg</span>`:`<button type="button" class="special-event-chip" data-t-remove-special="${e.index}">${e.eventType==='HIGH_FINISH'?'HF '+e.value:e.eventType} · ${e.gameIndex+1}. Leg ×</button>`).join('')}</div></div></details>`;
+}
+function refreshTournamentManualSpecials(form,m) {
+ form.querySelectorAll('[data-t-special-cell]').forEach(cell=>{const open=cell.querySelector('details')?.open;cell.innerHTML=tournamentManualSpecialMenu(m,Number(cell.dataset.tSpecialCell));const menu=cell.querySelector('details');menu.addEventListener('toggle',()=>{if(menu.open){form.querySelectorAll('.special-menu[open]').forEach(other=>{if(other!==menu)other.open=false;});positionSpecialMenu(menu);}});if(open){menu.open=true;positionSpecialMenu(menu);}});
+}
+function addTournamentManualSpecial(m,p,i,type,value) {
+ const draft=tournamentManualDraft(m),memberId=m.players[p];
+ if(!draft.legs[i]||!memberId||!['180','171','HIGH_FINISH'].includes(type))throw new Error('Ungültige Sonderwertung.');
+ const events=draft.specialEvents.filter(e=>e.gameIndex===i);
+ if(type==='HIGH_FINISH'){
+  if(!draft.legs[i][p].won)throw new Error('High Finish kann nur beim Gewinner eingetragen werden.');
+  if(events.some(e=>e.eventType==='HIGH_FINISH'))throw new Error('Für dieses Leg ist bereits ein High Finish eingetragen.');
+  value=Number(value);if(!Number.isInteger(value)||value<101||value>170)throw new Error('High Finish muss zwischen 101 und 170 Punkten liegen.');
+ }else{
+  const max=Number(state.activeSession.scoreTarget||state.activeSession.gameMode)===301?1:2;
+  if(events.filter(e=>e.memberId===memberId&&['180','171'].includes(e.eventType)).length>=max)throw new Error(`Pro Spieler und Leg sind maximal ${max} Sonderwürfe (180/171) möglich.`);
+ }
+ draft.specialEvents.push({memberId,gameIndex:i,eventType:type,value:type==='HIGH_FINISH'?value:null});draft.dirty=true;
+}
+
+function tournamentCorrectionLocked(m) {
+ const matches=state.activeSession.tournament.matches;
+ return m.phase==='group'?matches.some(x=>x.phase==='ko'&&x.status!=='pending'):matches.some(x=>x.sources?.some(s=>s.winner===m.id)&&x.status!=='pending');
+}
+function updateTournamentAction(m) {
+ const button=document.querySelector(`[data-t-play="${m.id}"]`);if(!button)return;
+ const dirty=tournamentManualDraft(m).dirty;
+ button.textContent=dirty?'Speichern':'Scoring';
+ button.disabled=dirty?false:m.status==='done'||(m.status==='pending'&&!state.tournamentBoardSelection?.[tournamentBoardKey(m.boardId)]?.bullWinner);
+}

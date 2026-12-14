@@ -186,9 +186,13 @@ function renderLive() {
 }
 
 function liveBoardLabel(row) {
+  if (['Turnier','Quartalsturnier','Teams-Turnier'].includes(row.gameType) && row.players?.length) {
+    const names = row.players.map(p => row.gameType === 'Teams-Turnier' ? p.name : abbreviateName(p.name));
+    return [row.phase, names.join(' / ')].filter(Boolean).join(' ');
+  }
   const modes = { 'Straight IN': 'SI', 'Double IN': 'DI', 'Master IN': 'MI',
     'Straight OUT': 'SO', 'Double OUT': 'DO', 'Master OUT': 'MO' };
-  return `Board ${row.boardNumber} · ${row.gameMode} · ${modes[row.checkinMode] || 'SI'}/${modes[row.finishMode] || 'DO'}`;
+  return `Board ${row.boardNumber} · ${row.gameMode} · ${modes[row.checkinMode] || 'SI'}/${modes[row.finishMode] || 'DO'}${['Turnier','Quartalsturnier','Teams-Turnier'].includes(row.gameType) ? ' · Turnier' : ''}`;
 }
 
 function liveVisitDetails(visit) {
@@ -215,6 +219,12 @@ function paintLive() {
   document.querySelector('#liveViewStatus').textContent = liveViewError || (liveLastRefresh
     ? `Zuletzt abgerufen: ${liveLastRefresh.toLocaleTimeString('de-DE')}` : 'Live-Stände werden geladen …');
   cards.innerHTML = visibleRows.filter(row => liveSelection.has(row.boardId)).map(row => {
+    if (row.legScore) return `<article class="panel live-board"><header>
+      <h3>Board ${row.boardNumber} · ${escapeHtml(row.phase)} · Best of ${row.bestOf} Legs</h3>
+      <p class="live-age">${row.status==='done'?'Endstand':'Legstand'} · ${row.legScore.join(' : ')}</p></header>
+      <div class="live-players">${row.players.map((p,i)=>`<div class="live-player">
+        <h4>${escapeHtml(p.name)}${p.memberId===row.winnerMemberId?' 🏅':''}</h4>
+        <strong class="live-remaining">${row.legScore[i]}</strong></div>`).join('')}</div></article>`;
     const stale = Date.now() - new Date(row.updatedAt).getTime() > 45000;
     const winner = row.players.find(p => p.memberId === row.winnerMemberId);
     return `<article class="panel live-board"><header><h3>Board ${row.boardNumber} · Spielrunde ${row.roundNumber} · ${row.legNumber}. Leg</h3>
@@ -225,7 +235,7 @@ function paintLive() {
         <h4 title="${escapeHtml(p.name)}"><span class="live-name-full">${escapeHtml(p.name)}</span><span class="live-name-short">${escapeHtml(p.roster?.length ? p.name : abbreviateName(p.name))}</span><small title="${escapeHtml(p.currentThrower?.name || '')}">${p.currentThrower ? escapeHtml(abbreviateName(p.currentThrower.name)) : p.memberId === row.currentMemberId ? 'am Wurf' : '&nbsp;'}</small></h4>
         <strong class="live-remaining">${p.remaining}</strong><div>${p.darts} Darts · Ø ${escapeHtml(formatLegAverage(p.average) || '–')}</div>
         <div class="live-visits">${[...p.visits].reverse().map(v => `<div class="live-visit"><span>${v.before !== undefined ? `<s>${v.before}</s> | ` : ''}<b>${v.total}</b></span><small>${escapeHtml(liveVisitDetails(v))}${v.bust ? ' BUST' : ''}</small><strong>${v.remaining}</strong></div>`).join('')}</div></div>`).join('')}</div></article>`;
-  }).join('') || `<div class="empty-state">${visibleRows.length ? 'Wähle mindestens ein Board aus.' : 'Aktuell werden keine Spiele übertragen. Die Übertragung beginnt mit „Scoring starten“.'}</div>`;
+  }).join('') || `<div class="empty-state">${visibleRows.length ? 'Wähle mindestens ein Board aus.' : 'Aktuell werden keine Spiele übertragen. Starte das Scoring oder speichere ein Turnierergebnis.'}</div>`;
 }
 
 async function refreshLive() {

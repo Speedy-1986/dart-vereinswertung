@@ -42,6 +42,7 @@ async function migrate() {
     await pool.query("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS game_type TEXT NOT NULL DEFAULT 'Training'");
     await pool.query("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS checkin_mode TEXT NOT NULL DEFAULT 'Straight IN'");
     await pool.query('ALTER TABLE sessions ADD COLUMN IF NOT EXISTS closed_at TIMESTAMPTZ');
+    await pool.query('CREATE TABLE IF NOT EXISTS tournaments(session_id INTEGER PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE, data JSONB NOT NULL)');
 
     await pool.query(`
       CREATE TABLE IF NOT EXISTS app_settings (

@@ -8,6 +8,7 @@ const source = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8')
 function harness() {
   const saved = new Map();
   const context = vm.createContext({ structuredClone, console, URL, File,
+    isTeamGame: require("../../backend/src/tournament-engine").isTeamGame,
     SCORING_STORAGE_KEY: 'test-scoring', SCORING_THEME_KEY: 'test-theme',
     state: { settings: {}, members: [{ id: 101, name: 'Individual' }], sessions: [{ id: 1 }], activeBoardId: 7,
       boardDrafts: {}, rankingSort: { key: 'average', direction: 'desc' } },
@@ -217,4 +218,14 @@ test('Ranking image measures all roster lines and long unbroken names without cl
   assert.ok(draws.every(draw => draw.y < canvas.height - 10));
   const specials = draws.find(draw => draw.text === 'Sonderwertungen');
   assert.ok(specials.y > rosterDraws.at(-1).y + 22);
+});
+
+test('Tournament bull winner starts first leg and alternate starter starts second',async()=>{
+ const c=harness();c.state.activeSession.gameType='Teams-Turnier';
+ await c.startScoring(7,{id:'g1',roundIndex:0,bullWinner:102});
+ assert.equal(c.state.scoring.currentPlayerIndex,1);
+ assert.equal(c.state.scoring.tournamentMatchId,'g1');
+ c.state.boardDrafts[7][0].players[1].stats[0]={won:true,darts:30,average:50.1};
+ await c.startScoring(7,{id:'g1',roundIndex:0,bullWinner:102});
+ assert.equal(c.state.scoring.currentPlayerIndex,0);
 });
