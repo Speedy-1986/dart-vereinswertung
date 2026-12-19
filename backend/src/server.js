@@ -1,3 +1,4 @@
+const { correctionLocked } = require('./tournament-correction');
 const { migrateTournament, getTournament, changeTournament } = require('./tournament');
 const { isTeamGame, isTournament } = require('./tournament-engine');
 const { DEFAULT_COLORS, validateColors } = require('./theme');
@@ -743,11 +744,24 @@ async function deleteEmptyBoard(boardId) {
   });
 }
 
+// Serialize board writes with tournament changes, including starts on other boards.
+async function boardPlan(client, boardId) {
+  const { rows } = await client.query(
+    'SELECT s.id, s.closed_at FROM sessions s JOIN boards b ON b.session_id=s.id WHERE b.id=$1 FOR UPDATE OF s,b',
+    [boardId]
+  );
+  if (!rows.length || rows[0].closed_at) throw Object.assign(new Error('Board ist gesperrt.'), { statusCode: 409 });
+  return (await client.query('SELECT data FROM tournaments WHERE session_id=$1', [rows[0].id])).rows[0]?.data;
+}
+
 async function replaceBoardPlayers(boardId, memberIds) {
   await assertBoardSessionOpen(boardId);
   const uniqueIds = toIntegerList(memberIds);
 
   await withTransaction(async (client) => {
+    if (await boardPlan(client, boardId)) {
+      throw Object.assign(new Error('Teilnehmer sind im Turnierplan festgelegt.'), { statusCode: 409 });
+    }
     if (uniqueIds.length > 0) {
       await client.query(
         'DELETE FROM board_players WHERE board_id = $1 AND NOT (member_id = ANY($2::int[]))',
@@ -783,7 +797,21 @@ async function saveBoardScores(boardId, payload) {
   const maxLeg = Math.max(1, toPositiveInteger(payload.maxLeg, 1));
 
   await withTransaction(async (client) => {
-    await client.query('SELECT id FROM boards WHERE id=$1 FOR UPDATE', [boardId]);
+    const plan = await boardPlan(client, boardId);
+    const protectedRounds = (plan?.matches || [])
+      .filter(m => m.boardId === boardId && Number.isInteger(m.roundIndex) && correctionLocked(plan, m))
+      .map(m => m.roundIndex + 1);
+    // The scoring client submits the whole board. Compare persisted values in
+    // this transaction so omitted rows and changes to special events also roll back.
+    const protectedResults = async () => (await client.query(`
+      SELECT member_id, leg_number, round_number, position, won, darts, average, NULL::text AS event_type, NULL::int AS value
+      FROM scores WHERE board_id=$1 AND round_number=ANY($2::int[])
+      UNION ALL
+      SELECT member_id, leg_number, round_number, NULL, NULL, NULL, NULL, event_type, value
+      FROM special_events WHERE board_id=$1 AND round_number=ANY($2::int[])
+      ORDER BY round_number, leg_number, member_id, event_type, value
+    `, [boardId, protectedRounds])).rows;
+    const before = protectedRounds.length ? await protectedResults() : null;
     const liveOwner = (await client.query(`SELECT l.status, bl.client_id FROM live_boards l
       LEFT JOIN board_locks bl ON bl.board_id=l.board_id WHERE l.board_id=$1`, [boardId])).rows[0];
     if (liveOwner?.status && liveOwner.client_id !== payload.clientId) {
@@ -888,6 +916,9 @@ async function saveBoardScores(boardId, payload) {
           eventType === 'HIGH_FINISH' ? value : null
         ]
       );
+    }
+    if (before && JSON.stringify(before) !== JSON.stringify(await protectedResults())) {
+      throw Object.assign(new Error('Das Folgespiel wurde bereits gestartet. Korrekturen sind gesperrt.'), { statusCode: 409 });
     }
   });
 }

@@ -19,7 +19,7 @@ test('Save accepts manual 171 for non-winners and enforces the per-leg cap', asy
   for (const target of [301, 501]) {
     const inserted = [];
     const context = vm.createContext({ assertBoardSessionOpen: async () => {},
-      withTransaction: async fn => fn({ query: async (sql, args) => {
+      boardPlan: async () => null, withTransaction: async fn => fn({ query: async (sql, args) => {
         if (sql.includes('INSERT INTO special_events')) inserted.push(args);
         return { rows: [{ scoreTarget: target }] };
       } }) });
@@ -52,7 +52,7 @@ test('Chips are stored without the 180 limit and rankings cap players only for a
   const inserted = [];
   const events = Array.from({ length: 5 }, (_, i) => ({ memberId: i + 1, name: `Player ${i}`, eventType: 'CHIPS', legNumber: 1, roundNumber: 1 }));
   const context = vm.createContext({ assertBoardSessionOpen: async () => {},
-    withTransaction: async fn => fn({ query: async (sql, args) => {
+    boardPlan: async () => null, withTransaction: async fn => fn({ query: async (sql, args) => {
       if (sql.includes('INSERT INTO special_events')) inserted.push(args);
       return { rows: [{ scoreTarget: 301 }] };
     } }),

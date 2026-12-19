@@ -1,4 +1,4 @@
-const APP_VERSION = '20261214-13';
+const APP_VERSION = '20261214-14';
 const DESIGN_COLORS = [["bg", "Seitenhintergrund", "#f7f4f8"], ["panel", "Kacheln", "#fffdfc"], ["ink", "Haupttext", "#211628"], ["muted", "Dezenter Text", "#706476"], ["line", "Rahmen", "#ded3e2"], ["field", "Eingabefelder", "#ffffff"], ["club", "Hauptfarbe", "#5b2866"], ["club-dark", "Dunkle Hauptfarbe", "#35113d"], ["club-soft", "Helle Hauptfarbe", "#f1e9f4"], ["gold", "Gold / Hervorhebung", "#c49a38"], ["red", "Rot / Fehler", "#a33a32"], ["blue", "Blau", "#315f87"], ["header-text", "Kopfbereich", "#fffdf7"]];
 function designColor(key) {
   const fallback = DESIGN_COLORS.find(c => c[0] === key)[2];
@@ -422,7 +422,7 @@ async function openBoard(sessionId, boardId) {
   let locked = false;
   let lockBypassed = false;
   try {
-    locked = await acquireBoardLock(board);
+    locked = (session.closed && isTournament()) || await acquireBoardLock(board);
   } catch (error) {
     const routeMissing = /404|nicht gefunden|Route/i.test(error.message || '');
     if (routeMissing && window.confirm(`Die Board-Sperre konnte noch nicht geprüft werden.\n\nBoard ${board.boardNumber} trotzdem öffnen?`)) {
@@ -2602,6 +2602,14 @@ function attachSpecialMenus(page) {
 
 function attachBoardPageHandlers(boardId) {
   document.querySelector('#backToSessionButton')?.addEventListener('click', async () => {
+    if (isTournament() && state.activeSession.closed) {
+      state.activeBoardId = null;
+      state.tab = 'entry';
+      setActiveTabButton('entry');
+      render();
+      document.querySelector('[data-open-board="' + boardId + '"]')?.focus();
+      return;
+    }
     if (hasUnsavedBoardChanges(boardId)) {
       const confirmed = window.confirm('Es gibt ungespeicherte Änderungen auf diesem Board.\n\nOK = Daten gehen verloren\nAbbrechen = auf der Boardseite bleiben.');
       if (!confirmed) return;

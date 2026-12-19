@@ -138,7 +138,14 @@ function tournamentBoardCards(board) {
  if(!matches.length)return '<p>Aktuell keine Spiele zugewiesen.</p>';
  return `<p class="compact-meta">Eine Spielzeile antippen, anschließend den Gewinner des Ausbullens angeben.</p><div class="tournament-matches">${matches.map(m=>{
   const chosen=selected?.matchId===m.id,done=m.status==='done',ready=m.players.every(Boolean)&&!(m.phase==='ko'&&groupsOpen),otherActive=active&&active.id!==m.id;
-  return `<article class="tournament-match tournament-board-match ${chosen?'is-selected':''} ${done?'is-completed':''}" ${!chosen&&ready&&!tournamentCorrectionLocked(m)&&!state.activeSession.closed?`data-t-select="${m.id}" role="button" tabindex="0" aria-label="${escapeHtml(m.players.map(tournamentName).join(' gegen '))} auswählen"`:''}><div><strong>${m.phase==='group'?`Gruppe ${m.group+1} · `:''}${tournamentMatchLabel(m)}</strong> · ${done?'Beendet':m.status==='active'?'Läuft':m===next?'Nächstes Spiel':'Geplant'}${tournamentCorrectionLocked(m)?'<small class="compact-meta"> · Korrektur gesperrt: Folgespiel gestartet</small>':''}<p>${m.players.map((id,j)=>escapeHtml(id?tournamentName(id):tournamentSource(m.sources[j]))).join(' – ')}</p><small>${m.wins.join(':')} · Best of ${m.legsToWin*2-1} Legs</small></div>
+  const info=`<span class="match-info"><strong>${m.phase==='group'?`Gruppe ${m.group+1} · `:''}${tournamentMatchLabel(m)}</strong> · ${done?'Beendet':m.status==='active'?'Läuft':m===next?'Nächstes Spiel':'Geplant'}${!state.activeSession.closed&&tournamentCorrectionLocked(m)?'<small class="compact-meta"> · Korrektur gesperrt: Folgespiel gestartet</small>':''}<span style="display:block">${m.players.map((id,j)=>escapeHtml(id?tournamentName(id):tournamentSource(m.sources[j]))).join(' – ')}</span><small>${m.wins.join(':')} · Best of ${m.legsToWin*2-1} Legs</small></span>`;
+  if(done&&(state.activeSession.closed||tournamentCorrectionLocked(m))){
+   return `<details class="tournament-history">
+    <summary class="tournament-match">${info}<strong>Schreibgeschützt · <span class="history-open">Details anzeigen</span><span class="history-close">Details schließen</span></strong></summary>
+    ${tournamentManualTable(m,true)}
+   </details>`;
+  }
+  return `<article class="tournament-match tournament-board-match ${chosen?'is-selected':''} ${done?'is-completed':''}" ${!chosen&&ready&&!tournamentCorrectionLocked(m)&&!state.activeSession.closed?`data-t-select="${m.id}" role="button" tabindex="0" aria-label="${escapeHtml(m.players.map(tournamentName).join(' gegen '))} auswählen"`:''}>${info}
   ${tournamentCorrectionLocked(m)||state.activeSession.closed?'':`<div class="tournament-board-selection">${chosen?`${m.status==='pending'?`<label>Ausbullen gewonnen<select data-t-bull="${m.id}"><option value="">Bitte auswählen</option>${m.players.map(id=>`<option value="${id}" ${selected.bullWinner===id?'selected':''}>${escapeHtml(tournamentName(id))}</option>`).join('')}</select></label>`:`<span class="compact-meta">Ausbullen: ${escapeHtml(tournamentName(m.bullWinner))}</span>`}
   ${otherActive?'<span class="compact-meta">Bitte zuerst das laufende Spiel abschließen.</span>':''}<button type="button" class="button" data-t-play="${m.id}" ${otherActive||done||(m.status==='pending'&&!selected.bullWinner)?'disabled':''}>Scoring</button>`:`${!ready?'<small>Wartet auf Ergebnisse der vorherigen Phase.</small>':''}`}</div>`}${chosen&&!tournamentCorrectionLocked(m)&&!state.activeSession.closed?tournamentManualTable(m):''}</article>`;
  }).join('')}</div>`;
@@ -274,7 +281,7 @@ async function shareTournamentResults(ranking) {
 }
 
 function tournamentManualKey(m) { return `${state.activeSession.id}:${m.id}`; }
-function tournamentManualDraft(m) {
+function tournamentManualDraft(m, readOnly=false) {
  state.tournamentManualDrafts||={};const key=tournamentManualKey(m);
  const board=state.activeSession.boards.find(b=>b.id===m.boardId),scores=board.scores||[];
  const signature=boardScoreSignature(scores),specialSignature=JSON.stringify(board.specialEvents||[]);
@@ -282,18 +289,38 @@ function tournamentManualDraft(m) {
  const cached=state.tournamentManualDrafts[key];
  // Scoring renders the board before saving, so a clean draft may still contain the previous leg.
  // Refresh it from persisted scores once loading completes, but never discard manual edits.
- if(!cached||(!cached.dirty&&(cached.signature!==signature||cached.specialSignature!==specialSignature||cached.sourceKey!==sourceKey))) {
+ if(readOnly||!cached||(!cached.dirty&&(cached.signature!==signature||cached.specialSignature!==specialSignature||cached.sourceKey!==sourceKey))) {
   const existing=Number.isInteger(m.roundIndex)?scores.filter(s=>s.roundNumber===m.roundIndex+1):[];
   const numbers=[...new Set(existing.map(s=>s.legNumber))].sort((a,b)=>a-b);
-  state.tournamentManualDrafts[key]={dirty:false,sourceKey,specialSignature,specialEvents:(board.specialEvents||[]).filter(e=>e.roundNumber===m.roundIndex+1).map(e=>({...e,gameIndex:numbers.indexOf(e.legNumber)})),signature:boardScoreSignature(scores),legs:Array.from({length:m.legsToWin*2-1},(_,i)=>m.players.map(id=>{
+  const draft={dirty:false,sourceKey,specialSignature,specialEvents:(board.specialEvents||[]).filter(e=>e.roundNumber===m.roundIndex+1).map(e=>({...e,gameIndex:numbers.indexOf(e.legNumber)})),signature:boardScoreSignature(scores),legs:Array.from({length:m.legsToWin*2-1},(_,i)=>m.players.map(id=>{
    const s=existing.find(s=>s.legNumber===numbers[i]&&s.memberId===id);
    return {won:Boolean(s?.won),darts:s?.darts??'',average:s?.average??''};
   }))};
+  if(readOnly)return draft;
+  state.tournamentManualDrafts[key]=draft;
  }
  return state.tournamentManualDrafts[key];
 }
-function tournamentManualTable(m) {
- const draft=tournamentManualDraft(m),n=draft.legs.length;
+function tournamentManualTable(m,readOnly=false) {
+ const draft=tournamentManualDraft(m,readOnly),n=draft.legs.length;
+ if(readOnly){
+  const events=id=>draft.specialEvents.filter(e=>e.memberId===id).map(e=>{
+   const name=e.eventType==='HIGH_FINISH'?`HF ${e.value}`:e.eventType==='CHIPS'?'Chips':e.eventType;
+   return `<div>${e.gameIndex+1}. Leg · ${escapeHtml(name)}</div>`;
+  }).join('')||'–';
+  return `<div class="tournament-manual">
+   ${m.bullWinner?`<p>Ausbullen: ${escapeHtml(tournamentName(m.bullWinner))}</p>`:''}
+   <div class="table-wrap" tabindex="0"><table class="round-table" data-leg-count="${n}">
+   <thead><tr><th rowspan="2">${participantLabel()}</th>
+   ${['Gewonnen','Darts','Average'].map(name=>`<th colspan="${n}" class="score-group">${name}</th>`).join('')}
+   <th rowspan="2">Sonder-<br>wertungen</th></tr>
+   <tr>${[1,2,3].map(()=>draft.legs.map((_,i)=>`<th>${i+1}. Leg</th>`).join('')).join('')}</tr></thead>
+   <tbody>${m.players.map((id,p)=>`<tr><th>${escapeHtml(tournamentName(id))}</th>
+    ${draft.legs.map(leg=>`<td>${leg[p].won?'<strong aria-label="Gewonnen">✓</strong>':'–'}</td>`).join('')}
+    ${draft.legs.map(leg=>`<td>${escapeHtml(leg[p].darts||'–')}</td>`).join('')}
+    ${draft.legs.map(leg=>`<td>${leg[p].average===''?'–':Number(leg[p].average).toFixed(1).replace('.',',')}</td>`).join('')}
+    <td>${events(id)}</td></tr>`).join('')}</tbody></table></div></div>`;
+ }
  return `<form class="tournament-manual" data-t-manual="${m.id}"><div class="table-wrap" data-scrollable-table><table class="round-table" data-leg-count="${n}" style="min-width:${330+n*240}px"><colgroup><col class="t-manual-name">${Array.from({length:n*3},()=>'<col>').join('')}<col class="t-manual-special"></colgroup><thead><tr><th rowspan="2">${participantLabel()}</th><th class="score-group" colspan="${n}">Gewonnen</th><th class="score-group darts-group" colspan="${n}">Darts</th><th class="score-group average-group" colspan="${n}">Average</th><th rowspan="2">Sonder-<br>wertungen</th></tr><tr>${[0,1,2].map(()=>Array.from({length:n},(_,i)=>`<th>${i+1}. Leg</th>`).join('')).join('')}</tr></thead><tbody>${m.players.map((id,p)=>`<tr><th>${escapeHtml(tournamentName(id))}</th>${['won','darts','average'].map(field=>draft.legs.map((leg,i)=>`<td class="${field==='won'?'win-column':field==='darts'?'darts-column':'average-column'}"><input class="${field==='won'?'':'score-input'}" data-t-manual-field="${field}" data-leg="${i}" data-player="${p}" aria-label="${escapeHtml(tournamentName(id))}, ${i+1}. Leg, ${field==='won'?'Gewonnen':field==='darts'?'Darts':'Average'}" ${field==='won'?`type="checkbox" ${leg[p].won?'checked':''}`:`type="number" min="${field==='darts'?1:0}" ${field==='darts'?'step="1"':'max="180" step="0.1"'} inputmode="decimal" value="${escapeHtml(leg[p][field])}"`}></td>`).join('')).join('')}<td data-t-special-cell="${p}">${tournamentManualSpecialMenu(m,p)}</td></tr>`).join('')}</tbody></table></div><small class="compact-meta">Nur gespielte Legs ausfüllen. Den Sieger eines Legs kannst du durch erneutes Antippen wieder entfernen.</small></form>`;
 }
 function validateTournamentManual(m,legs) {

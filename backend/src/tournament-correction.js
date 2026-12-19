@@ -1,8 +1,11 @@
 const {refresh,resolveSource,fail}=require('./tournament-engine');
+function correctionLocked(t,m){
+ return m.phase==='group'?t.matches.some(x=>x.phase==='ko'&&x.status!=='pending'):t.matches.some(x=>x.sources?.some(s=>s.winner===m.id)&&x.status!=='pending');
+}
 function prepareCorrection(t,matchId,legs,events,target){
  const m=t.matches.find(x=>x.id===matchId);
  if(!m||!['active','done'].includes(m.status)||!Array.isArray(legs)||legs.length>m.legsToWin*2-1)fail('Ungültiges Turnierspiel.');
- if(m.phase==='group'?t.matches.some(x=>x.phase==='ko'&&x.status!=='pending'):t.matches.some(x=>x.sources?.some(s=>s.winner===m.id)&&x.status!=='pending'))fail('Das Folgespiel wurde bereits gestartet. Korrekturen sind gesperrt.');
+ if(correctionLocked(t,m))fail('Das Folgespiel wurde bereits gestartet. Korrekturen sind gesperrt.');
  const wins=[0,0];let gap=false,ended=false;const filled=[];
  for(const leg of legs){
   if(!Array.isArray(leg)||leg.length!==2)fail('Ungültige Leg-Daten.');
@@ -50,4 +53,4 @@ async function correctMatch(c,t,payload,target){
  for(const e of specials.filter(e=>e.eventType!=='CHIPS'))await insert(e.memberId,numbers[e.gameIndex],e.eventType,e.value);
  for(const e of chips)if(numbers.includes(e.leg_number))await insert(e.member_id,e.leg_number,'CHIPS',null);
 }
-module.exports={prepareCorrection,correctMatch};
+module.exports={correctionLocked,prepareCorrection,correctMatch};

@@ -1,5 +1,5 @@
 const {pool,withTransaction}=require('./db');
-const {correctMatch}=require('./tournament-correction');
+const {correctMatch,correctionLocked}=require('./tournament-correction');
 const {isTournament,updateTournamentPlan,createTournament,refresh,fail}=require('./tournament-engine');
 async function migrateTournament(){await pool.query(`CREATE TABLE IF NOT EXISTS tournaments(session_id INTEGER PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE, data JSONB NOT NULL)`);}
 async function getTournament(sessionId){const r=await pool.query('SELECT data FROM tournaments WHERE session_id=$1',[sessionId]);return r.rows[0]?refresh(r.rows[0].data):null;}
@@ -49,6 +49,7 @@ async function changeTournament(sessionId,payload){return withTransaction(async 
     m.bullWinner=payload.bullWinner;m.status='active';
    }
   }else if(payload.action==='sync'){
+   if(correctionLocked(t,m))fail('Das Folgespiel wurde bereits gestartet.');
    if(m.status!=='active'&&m.status!=='done')fail('Spiel wurde noch nicht gestartet.');
    const scores=(await c.query('SELECT member_id,leg_number,won FROM scores WHERE board_id=$1 AND round_number=$2',[m.boardId,m.roundIndex+1])).rows;
    const wins=m.players.map(id=>scores.filter(r=>r.member_id===id&&r.won).length);
