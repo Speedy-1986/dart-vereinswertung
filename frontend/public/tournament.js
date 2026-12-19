@@ -192,7 +192,26 @@ function tournamentTreeGraphic(session) {
  heads+=text(x,25,'Turniersieger',17,color('club'),700);
  lines+=`<path d="M${p.x+cardWidth},${p.cy} H${x}"/>`;
  cards+=`<rect x="${x}" y="${p.cy-29}" width="${cardWidth}" height="58" rx="7" fill="${color('club-soft')}" stroke="${color('gold')}" stroke-width="2"/>`+text(x+10,p.cy+5,final.winner?tournamentResultName(session,final.winner):'Noch offen',16,color('club'),800);
- return {width,height,body:`<g font-family="Arial,sans-serif">${heads}<g fill="none" stroke="${color('club')}" stroke-width="2">${lines}</g>${cards}</g>`};
+ const bronze=t.matches.find(m=>m.thirdPlace);
+ const thirdPlaces=t.config.thirdPlace ? [bronze?.winner] : t.matches
+  .filter(m=>m.phase==='ko' && m.round===depth-2 && m.winner)
+  .map(m=>m.players.find(id=>id!==m.winner));
+ const podium=[final.winner,final.winner&&final.players.find(id=>id!==final.winner),...thirdPlaces];
+ let bottom=height;
+ podium.forEach((id,i)=>{
+  if(!id)return;
+  const rank=Math.min(i+1,3);
+  const cy=p.cy+64+i*44;
+  const [fill,stroke]=[['#ffd565','#a16b05'],['#e1e6ed','#738094'],['#eba46d','#934820']][rank-1];
+  cards+=`<g transform="translate(${x+19},${cy})">
+   <path d="M-14 -20H-4L7 -3H-3Z" fill="#3264a8"/><path d="M14 -20H4L-7 -3H3Z" fill="#c73a46"/>
+   <circle cy="3" r="13" fill="${fill}" stroke="${stroke}" stroke-width="2"/>
+   <circle cy="3" r="10" fill="none" stroke="${stroke}" stroke-opacity=".5"/>
+   <text y="8" text-anchor="middle" font-size="14" font-weight="800" fill="#33241c">${rank}</text></g>`;
+  cards+=text(x+42,cy+8,tournamentResultName(session,id),15,color('ink'),700,21);
+  bottom=Math.max(bottom,cy+28);
+ });
+ return {width,height:bottom,body:`<g font-family="Arial,sans-serif">${heads}<g fill="none" stroke="${color('club')}" stroke-width="2">${lines}</g>${cards}</g>`};
 }
 function tournamentGroupResults(session) {
  const t=session.tournament;
@@ -212,16 +231,39 @@ async function shareTournamentResults(ranking) {
  const width=Math.max(1100,tree.width),col=(width-60)/2;let body='',y=tree.height+150;
  const txt=(x,y,s,size=15)=>`<text x="${x}" y="${y}" font-family="Arial,sans-serif" font-size="${size}" fill="${designColor('ink')}">${escapeHtml(s)}</text>`;
  for(let g=0;g<t.groups.length;g+=2){let block=0;for(let j=g;j<Math.min(g+2,t.groups.length);j++){
-  const x=20+(j%2)*(col+20),rows=t.tables[j],matches=t.matches.filter(m=>m.phase==='group'&&m.group===j);let yy=y;
-  body+=txt(x,yy,`Gruppe ${j+1}`,22);yy+=30;body+=txt(x,yy,'Platz / Spieler oder Team',15)+txt(x+col-145,yy,'Siege     Legs',15);yy+=28;
-  for(const r of rows){body+=txt(x,yy,`${r.tied?'=':r.rank+'.'} ${tournamentResultName(session,r.id)}`)+txt(x+col-130,yy,`${r.points}         ${r.for}:${r.against}`);yy+=25;
-   const roster=session.players.find(p=>p.id===r.id)?.roster||[];for(const member of roster){body+=txt(x+15,yy,member.name,12);yy+=17;}}
-  yy+=12;body+=txt(x,yy,'Ergebnisse',17);yy+=26;
-  for(const m of matches){body+=txt(x,yy,`${tournamentResultName(session,m.players[0])}  ${m.status==='pending'?'– : –':m.wins.join(':')}  ${tournamentResultName(session,m.players[1])}`,14);yy+=25;}
+  const x=20+(j%2)*(col+20),rows=t.tables[j];let yy=y;
+  body+=txt(x,yy,`Gruppe ${j+1}`,22);yy+=12;
+  const widths=[78,col-250,88,84];
+  const tableRow=(cells,roster=[],header=false)=>{
+   const h=34+roster.length*17;
+   let left=x;
+   cells.forEach((value,k)=>{
+    const w=widths[k],cx=left+w/2;
+    body+=`<rect x="${left}" y="${yy}" width="${w}" height="${h}" fill="${designColor(header?'club-soft':'panel')}" stroke="${designColor('line')}"/>`;
+    const cellText=(label,yPos,size)=>{
+     const fit=String(label).length*size*.58>w-12?` textLength="${w-12}" lengthAdjust="spacingAndGlyphs"`:'';
+     return `<text x="${cx}" y="${yPos}" text-anchor="middle" font-family="Arial,sans-serif" font-size="${size}" font-weight="${header?700:400}" fill="${designColor('ink')}"${fit}>${escapeHtml(label)}</text>`;
+    };
+    body+=cellText(value,yy+(k===1?22:h/2+5),15);
+    if(k===1)roster.forEach((member,index)=>{body+=cellText(member.name,yy+39+17*index,12);});
+    left+=w;
+   });
+   yy+=h;
+  };
+  tableRow(['Platz',isTeamGame(session.gameType)?'Team':'Spieler','Siege','Legs'],[],true);
+  for(const r of rows){
+   tableRow([r.tied?'=':r.rank+'.',tournamentResultName(session,r.id),r.points,`${r.for}:${r.against}`],
+    session.players.find(p=>p.id===r.id)?.roster||[]);
+  }
   block=Math.max(block,yy-y);
  }y+=block+40;}
- const specialLines=rankingSpecialLines(ranking);
- if(specialLines.length){body+=txt(20,y,'Sonderwertungen',22);y+=30;for(const line of specialLines){body+=txt(20,y,line,15);y+=25;}y+=15;}
+ const specialLines=rankingSpecialLines(ranking,false);
+ const chips=chipsRankingRows(ranking);
+ if(specialLines.length||chips.length){body+=txt(20,y,'Sonderwertungen',22);y+=30;for(const line of specialLines){body+=txt(20,y,line,15);y+=25;}y+=15;}
+ if(chips.length){
+  body+=txt(20,y,'Chips (26) · Top 3 des Abends',18);y+=27;
+  chips.forEach((row,i)=>{body+=txt(20,y,`${i+1}. ${row.name} · ${row.count}x`);y+=24;});
+ }
  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${y+20}"><rect width="100%" height="100%" fill="${designColor('panel')}"/><rect width="100%" height="54" fill="${designColor('club-dark')}"/><text x="20" y="34" font-family="Arial,sans-serif" font-size="22" fill="${designColor('header-text')}">${escapeHtml(state.settings.clubName||'Mein Verein')} · Abteilung Darts</text>${txt(20,92,tournamentResultTitle(session)+' '+ranking.label,26)}<g transform="translate(0,110)">${tree.body}</g>${body}</svg>`;
  const img=await loadCanvasImage('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg));if(!img)throw new Error('Turnierbild konnte nicht erstellt werden.');
  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=y+20;const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);

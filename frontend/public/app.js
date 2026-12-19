@@ -1,4 +1,4 @@
-const APP_VERSION = '20261214-09';
+const APP_VERSION = '20261214-13';
 const DESIGN_COLORS = [["bg", "Seitenhintergrund", "#f7f4f8"], ["panel", "Kacheln", "#fffdfc"], ["ink", "Haupttext", "#211628"], ["muted", "Dezenter Text", "#706476"], ["line", "Rahmen", "#ded3e2"], ["field", "Eingabefelder", "#ffffff"], ["club", "Hauptfarbe", "#5b2866"], ["club-dark", "Dunkle Hauptfarbe", "#35113d"], ["club-soft", "Helle Hauptfarbe", "#f1e9f4"], ["gold", "Gold / Hervorhebung", "#c49a38"], ["red", "Rot / Fehler", "#a33a32"], ["blue", "Blau", "#315f87"], ["header-text", "Kopfbereich", "#fffdf7"]];
 function designColor(key) {
   const fallback = DESIGN_COLORS.find(c => c[0] === key)[2];
@@ -3206,6 +3206,22 @@ function renderChipsRanking(ranking) {
     <ol class="plain-list">${rows.map((row) => `<li>${escapeHtml(row.name)} · ${row.count}x</li>`).join('')}</ol></div>`;
 }
 
+function specialEventContext(ranking, event) {
+  const session = ranking.tournamentSession;
+  const plan = session?.tournament;
+  const board = session?.boards.find(b => b.boardNumber === event.boardNumber);
+  const match = board && plan?.matches.find(m =>
+    m.boardId === board.id && m.roundIndex + 1 === event.roundNumber &&
+    m.players.includes(event.memberId)
+  );
+  if (!match) return `in Spielrunde ${event.roundNumber}`;
+  const opponent = match.players.find(id => id !== event.memberId);
+  const phase = match.phase === 'group' ? `Gruppe ${match.group + 1}`
+    : match.thirdPlace ? 'Spiel um Platz 3'
+    : tournamentRoundName(plan.config.koSlots / (2 ** match.round));
+  return `· ${phase} gegen ${tournamentResultName(session, opponent)}`;
+}
+
 function renderSpecialEvents(ranking) {
   const specialEvents = ranking.specialEvents || {};
   const oneSeventyOnes = specialEvents.oneSeventyOnes || [];
@@ -3228,9 +3244,9 @@ function renderSpecialEvents(ranking) {
       <section class="special-events-panel">
         <h3>Sonderwertungen</h3>
         <div class="special-event-lines">
-          ${oneEighties.map((event) => `<div>${escapeHtml(event.name)} 180 in Spielrunde ${event.roundNumber}</div>`).join('')}
-          ${oneSeventyOnes.map((event) => `<div>${escapeHtml(event.name)} 171 in Spielrunde ${event.roundNumber}</div>`).join('')}
-          ${highFinishes.map((event) => `<div>${escapeHtml(event.name)} High Finish mit ${event.value} Punkten in Spielrunde ${event.roundNumber}</div>`).join('')}
+          ${oneEighties.map((event) => `<div>${escapeHtml(event.name)} 180 ${escapeHtml(specialEventContext(ranking, event))}</div>`).join('')}
+          ${oneSeventyOnes.map((event) => `<div>${escapeHtml(event.name)} 171 ${escapeHtml(specialEventContext(ranking, event))}</div>`).join('')}
+          ${highFinishes.map((event) => `<div>${escapeHtml(event.name)} High Finish mit ${event.value} Punkten ${escapeHtml(specialEventContext(ranking, event))}</div>`).join('')}
         </div>
         ${renderChipsRanking(ranking)}
       </section>
@@ -3417,9 +3433,9 @@ function wrapCanvasText(context, text, x, y, maxWidth, lineHeight) {
   return lines.length * lineHeight;
 }
 
-function rankingSpecialLines(ranking) {
+function rankingSpecialLines(ranking, includeChips = true) {
   const specialEvents = ranking.specialEvents || {};
-  const chipsLines = chipsRankingRows(ranking).map((event, index) => `${index + 1}. ${event.name} · Chips (26) ${event.count}x`);
+  const chipsLines = (includeChips ? chipsRankingRows(ranking) : []).map((event, index) => `${index + 1}. ${event.name} · Chips (26) ${event.count}x`);
   const oneSeventyOnes = specialEvents.oneSeventyOnes || [];
   const oneSeventyOneCounts = specialEvents.oneSeventyOneCounts || [];
   const oneEighties = specialEvents.oneEighties || [];
@@ -3432,9 +3448,9 @@ function rankingSpecialLines(ranking) {
 
   if (ranking.period === 'day') {
     return [
-      ...oneEighties.map((event) => `${event.name} · 180 in Spielrunde ${event.roundNumber}`),
-      ...oneSeventyOnes.map((event) => `${event.name} · 171 in Spielrunde ${event.roundNumber}`),
-      ...highFinishes.map((event) => `${event.name} · High Finish ${event.value} Punkte in Spielrunde ${event.roundNumber}`),
+      ...oneEighties.map((event) => `${event.name} · 180 ${specialEventContext(ranking, event)}`),
+      ...oneSeventyOnes.map((event) => `${event.name} · 171 ${specialEventContext(ranking, event)}`),
+      ...highFinishes.map((event) => `${event.name} · High Finish ${event.value} Punkte ${specialEventContext(ranking, event)}`),
       ...chipsLines
     ];
   }

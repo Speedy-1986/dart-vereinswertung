@@ -6,6 +6,18 @@ Vereinsdaten eintragen. Der GitHub-Starter übernimmt alle Einträge nach der
 höchsten bereits veröffentlichten regulären Release-Version bis zur aktuellen
 Version. Ein Tag allein gilt nicht als veröffentlichtes Release.
 
+## 20261214-13
+
+- Ohne Platzierungsspiel erhalten beide Halbfinalverlierer Bronze. Nur im geteilten Bild entfallen Leg-Differenz und Einzelspiele der Gruppen. Die Abendübersicht bleibt vollständig.
+
+## 20261214-11
+
+- Medaillen im Turnierbaum, Gruppentabellen mit getrennten Spalten und eine eigene Überschrift für die Chips-Top-3 im geteilten Tagesranking.
+
+## 20261214-10
+
+- Im Turnier-Tagesranking und im geteilten Bild stehen bei 180, 171 und High Finish die Gruppe oder KO-Runde und der Gegner.
+
 ## 20261214-09
 
 - In allen Turnierarten bleiben KO-Start und Best-of bis zum Start der jeweiligen Phase oder Runde änderbar. Das noch nicht gestartete Spiel um Platz 3 lässt sich bis zum Ende des Finales ein- oder ausschalten.
