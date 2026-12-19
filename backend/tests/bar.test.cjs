@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { validateBarSettings, DEFAULT_BAR, paymentPlan, previousAccounts } = require('../src/bar');
+const { validateBarSettings, DEFAULT_BAR, paymentPlan, previousAccounts, remainingTestAllocations } = require('../src/bar');
 
 const account = (id,balanceCents,date='2026-12-01',sessionId=id,gameType='Training',memberId=1)=>({id,balanceCents,date,sessionId,gameType,memberId});
 
@@ -29,4 +29,13 @@ test('only earlier evenings of the same person contribute, and test debts stay s
   assert.deepEqual(previousAccounts(current,list).map(a=>a.id),[1,2]);
   assert.deepEqual(previousAccounts({...current,gameType:'Test'},list).map(a=>a.id),[5]);
   assert.deepEqual(previousAccounts({...current,memberId:null},list),[]);
+});
+
+test('deleting a test evening preserves surviving cash and balances credit transfers',()=>{
+  const allocations=[{id:1,cents:550,cashCents:550},{id:2,cents:300,cashCents:300}];
+  assert.deepEqual(remainingTestAllocations(allocations,new Set([1])),[allocations[1]]);
+  const withCredit=[{id:1,cents:200,cashCents:50},{id:2,cents:500,cashCents:500},{id:3,cents:-150,cashCents:0}];
+  assert.deepEqual(remainingTestAllocations(withCredit,new Set([3])),[{id:1,cents:50,cashCents:50},{id:2,cents:500,cashCents:500}]);
+  assert.deepEqual(remainingTestAllocations(withCredit,new Set([1])),[{id:2,cents:500,cashCents:500}]);
+  assert.deepEqual(remainingTestAllocations(withCredit,new Set([1,2,3])),[]);
 });

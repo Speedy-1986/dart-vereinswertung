@@ -1,4 +1,4 @@
-const APP_VERSION = '20261220-01';
+const APP_VERSION = '20261220-02';
 const DESIGN_COLORS = [["bg", "Seitenhintergrund", "#f7f4f8"], ["panel", "Kacheln", "#fffdfc"], ["ink", "Haupttext", "#211628"], ["muted", "Dezenter Text", "#706476"], ["line", "Rahmen", "#ded3e2"], ["field", "Eingabefelder", "#ffffff"], ["club", "Hauptfarbe", "#5b2866"], ["club-dark", "Dunkle Hauptfarbe", "#35113d"], ["club-soft", "Helle Hauptfarbe", "#f1e9f4"], ["gold", "Gold / Hervorhebung", "#c49a38"], ["red", "Rot / Fehler", "#a33a32"], ["blue", "Blau", "#315f87"], ["header-text", "Kopfbereich", "#fffdf7"]];
 function designColor(key) {
   const fallback = DESIGN_COLORS.find(c => c[0] === key)[2];
@@ -2953,10 +2953,12 @@ async function saveSession(event) {
 
 async function deleteActiveSession() {
   if (!state.activeSession) return;
-  const confirmed = window.confirm(`Spielabend ${sessionLabel(state.activeSession)} wirklich löschen?`);
+  const testNotice = state.activeSession.gameType === 'Test' ? '\n\nAuch die Getränkebuchungen, offenen Beträge und zugehörigen Testzahlungen werden gelöscht.' : '';
+  const confirmed = window.confirm(`Spielabend ${sessionLabel(state.activeSession)} wirklich löschen?${testNotice}`);
   if (!confirmed) return;
 
-  await api(`/sessions/${state.activeSession.id}`, { method: 'DELETE' });
+  try { await api(`/sessions/${state.activeSession.id}`, { method: 'DELETE' }); }
+  catch (error) { showToast(error.message); return; }
   state.activeSession = null;
   state.activeBoardId = null;
   state.boardDrafts = {};

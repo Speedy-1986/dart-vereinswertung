@@ -15,9 +15,9 @@ function barCents(value) {
   return Number.isSafeInteger(cents) ? cents : null;
 }
 function barStatus(account) {
-  const locked = account.status !== 'open';
+  const icon = account.status === 'paid' ? '💶' : account.status === 'written' ? '📝' : '';
   return '<span class="bar-status '+account.status+'">'+(account.status==='paid'?'✓ ':account.status==='written'?'● ':'')+
-    BAR_STATUS[account.status]+(locked?' <span aria-label="Gesperrt">🔒</span>':'')+'</span>';
+    BAR_STATUS[account.status]+(icon?' <span aria-hidden="true">'+icon+'</span>':'')+'</span>';
 }
 function barSettingsNav(active) {
   return '<div class="bar-subnav"><button type="button" class="button '+(active==='general'?'':'secondary')+'" id="barGeneralSettings">Allgemein</button>'+

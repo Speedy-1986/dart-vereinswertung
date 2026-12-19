@@ -110,6 +110,57 @@ async function main() {
   assert.deepEqual((await bar.getBar(teamSession)).accounts.map(a=>a.memberId),[member,member2]);
   const history=await pool.query('SELECT count(*)::int n FROM bar_drinks WHERE voided_at IS NOT NULL');
   assert.equal(history.rows[0].n,2);
+  // Delete both test evenings in either order. The shared test payment
+  // must lose only the deleted allocations and must never affect real accounts.
+  const realBefore=await bar.monthlyBar('2026-12');
+  await pool.query('UPDATE sessions SET closed_at=NULL WHERE id=$1',[test]);
+  await bar.deleteBarSafeSession(test);
+  const oldTest=await session('2026-11-30','Test');
+  const currentTest=await session('2026-12-20','Test');
+  await action(oldTest,'add',{drink:'beer'});
+  await action(oldTest,'write',{expectedDue:150});
+  await bar.closeBarSession(oldTest);
+  await action(currentTest,'add',{drink:'cola'});
+  assert.equal((await get(currentTest)).dueCents,250);
+  await action(currentTest,'pay',{expectedDue:250,givenCents:500});
+  await assert.rejects(bar.deleteBarSafeSession(oldTest),/abgeschlossen/);
+  await pool.query('UPDATE sessions SET closed_at=NULL WHERE id=$1',[oldTest]);
+  const oldAccount=(await get(oldTest)).id;
+  const currentAccount=(await get(currentTest)).id;
+  await bar.deleteBarSafeSession(oldTest);
+  assert.equal((await get(currentTest)).totalCents,100);
+  assert.equal((await get(currentTest)).balanceCents,0);
+  assert.equal((await get(currentTest)).status,'paid');
+  const surviving=(await pool.query('SELECT amount_cents,given_cents FROM bar_payments WHERE account_id=$1',[currentAccount])).rows[0];
+  assert.deepEqual(surviving,{amount_cents:100,given_cents:350});
+  assert.equal((await bar.monthlyBar('2026-12',true)).valueCents,100);
+  assert.equal((await bar.monthlyBar('2026-12',true)).receiptsCents,100);
+  await bar.deleteBarSafeSession(currentTest);
+  for(const [table,column] of [['bar_accounts','id'],['bar_drinks','account_id'],['bar_payments','account_id'],['bar_allocations','account_id'],['bar_actions','account_id']]) {
+    const row=(await pool.query('SELECT count(*)::int n FROM '+table+' WHERE '+column+'=ANY($1::int[])',[[oldAccount,currentAccount]])).rows[0];
+    assert.equal(row.n,0,table);
+  }
+  assert.equal((await bar.monthlyBar('2026-12',true)).valueCents,0);
+  assert.equal((await bar.monthlyBar('2026-12',true)).receiptsCents,0);
+  const reverseOld=await session('2026-11-29','Test');
+  const reverseNew=await session('2026-12-21','Test');
+  await action(reverseOld,'add',{drink:'beer'});
+  await action(reverseOld,'write',{expectedDue:150});
+  await bar.closeBarSession(reverseOld);
+  await action(reverseNew,'add',{drink:'cola'});
+  await action(reverseNew,'pay',{expectedDue:250,givenCents:250});
+  await bar.deleteBarSafeSession(reverseNew);
+  assert.equal((await get(reverseOld)).status,'written');
+  assert.equal((await get(reverseOld)).balanceCents,150);
+  await pool.query('UPDATE sessions SET closed_at=NULL WHERE id=$1',[reverseOld]);
+  await bar.deleteBarSafeSession(reverseOld);
+  assert.equal((await bar.monthlyBar('2026-11',true)).valueCents,0);
+  assert.equal((await bar.monthlyBar('2026-12',true)).receiptsCents,0);
+  assert.deepEqual(await bar.monthlyBar('2026-12'),realBefore);
+  const protectedEvening=await session('2027-03-02','Training');
+  await action(protectedEvening,'add',{drink:'beer'});
+  await assert.rejects(bar.deleteBarSafeSession(protectedEvening),/reguläre Getränkeabrechnungen/);
+  console.log('PASS: Testabend-Löschung in beiden Reihenfolgen, verbundene Zahlungen, alte Forderungen und reguläre Daten geschützt.');
   console.log('PASS: prices, last booking removal, duplicate requests, stale revisions, full payments, guest restrictions, credit, month, closing, disabled state, audit and isolation of Test evenings.');
 }
 main().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>pool.end());
