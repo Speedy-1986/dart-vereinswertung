@@ -2448,3 +2448,10 @@ tbody tr:last-child td {
 .tournament-settings .third-place-option { display:flex; align-items:center; gap:6px; min-height:24px; line-height:1.15; }
 .third-place-option input { flex-shrink:0; }
 .third-place-option input { width:20px; height:20px; min-height:0; accent-color:var(--club); }
+
+.tournament-history summary { cursor:pointer; color:var(--muted); flex-wrap:wrap; }
+.tournament-history[open] summary { color:var(--club); background:var(--club-soft); }
+.tournament-history:not([open]) .history-close,
+.tournament-history[open] .history-open { display:none; }
+.tournament-history .round-table { table-layout:auto; }
+.tournament-history td { white-space:nowrap; }

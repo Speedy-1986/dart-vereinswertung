@@ -6,6 +6,10 @@ Vereinsdaten eintragen. Der GitHub-Starter übernimmt alle Einträge nach der
 höchsten bereits veröffentlichten regulären Release-Version bis zur aktuellen
 Version. Ein Tag allein gilt nicht als veröffentlichtes Release.
 
+## 20261214-14
+
+- Gesperrte Turnierspiele lassen sich am Board schreibgeschützt aufklappen. Leg-Sieger, Darts, Averages und Sonderwertungen bleiben auch nach Abschluss des Abends einsehbar.
+
 ## 20261214-13
 
 - Ohne Platzierungsspiel erhalten beide Halbfinalverlierer Bronze. Nur im geteilten Bild entfallen Leg-Differenz und Einzelspiele der Gruppen. Die Abendübersicht bleibt vollständig.

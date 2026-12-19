@@ -7,7 +7,7 @@ const database='dart_tournament_verify_'+Date.now();let pool;
  const db=require('../src/db');pool=db.pool;await db.migrate();
  const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),{createRequire}=require('node:module');
  const sourcePath=path.resolve(__dirname,'../src/server.js');const context={require:createRequire(sourcePath),console,process,URL,URLSearchParams,Buffer,setTimeout};vm.createContext(context);
- vm.runInContext(fs.readFileSync(sourcePath,'utf8').replace(/start\(\)\.catch\([\s\S]*$/,'')+'\nglobalThis.api={createSession,getSessionDetail,replaceSessionPlayers,createBoard,saveBoardScores,acquireBoardLock,getRanking};',context);
+ vm.runInContext(fs.readFileSync(sourcePath,'utf8').replace(/start\(\)\.catch\([\s\S]*$/,'')+'\nglobalThis.api={createSession,getSessionDetail,replaceSessionPlayers,createBoard,replaceBoardPlayers,saveBoardScores,acquireBoardLock,getRanking};',context);
  const api=context.api,{changeTournament,getTournament}=require('../src/tournament');
  const ids=(await pool.query("INSERT INTO members(name) SELECT 'P'||n FROM generate_series(1,6) n RETURNING id")).rows.map(r=>r.id);
  const session=await api.createSession({playedOn:'2026-12-10',gameType:'Turnier'});
@@ -19,15 +19,15 @@ const database='dart_tournament_verify_'+Date.now();let pool;
  t=await changeTournament(session.id,{action:'move',revision:t.revision,matchId:'g1',boardId:boards[1].id});assert.equal(t.matches[0].boardId,boards[1].id);
  for(const b of boards)await api.acquireBoardLock(b.id,{clientId:'test',clientLabel:'Test'});
  // Play the entire group and KO tournament using the same score-saving path as the UI.
- const stored=new Map();let correctionChecked=false;
+ let correctionChecked=false;
  while(t.matches.some(m=>m.status!=='done')){
   const match=t.matches.find(m=>m.status==='pending'&&m.players.every(Boolean));assert.ok(match,'a ready match exists');
   t=await changeTournament(session.id,{action:'start',revision:t.revision,matchId:match.id,bullWinner:match.players[1],clientId:'test'});
   const m=t.matches.find(x=>x.id===match.id);assert.equal(m.bullWinner,match.players[1]);
   await assert.rejects(changeTournament(session.id,{action:'move',revision:t.revision,matchId:m.id,boardId:boards[0].id}));
-  const rows=stored.get(m.boardId)||[];const leg=Math.max(0,...rows.map(r=>r.legNumber))+1;const winner=Math.min(...m.players);
+  const rows=(await api.getSessionDetail(session.id)).boards.find(b=>b.id===m.boardId).scores;const leg=Math.max(0,...rows.map(r=>r.legNumber))+1;const winner=Math.min(...m.players);
   rows.push(...m.players.map(memberId=>({memberId,legNumber:leg,roundNumber:m.roundIndex+1,won:memberId===winner,darts:30,average:memberId===winner?50.1:40.1})));
-  await api.saveBoardScores(m.boardId,{clientId:'test',maxLeg:leg,scores:rows,specialEvents:[]});stored.set(m.boardId,rows);
+  await api.saveBoardScores(m.boardId,{clientId:'test',maxLeg:leg,scores:rows,specialEvents:[]});
   t=await changeTournament(session.id,{action:'sync',revision:t.revision,matchId:m.id});assert.equal(t.matches.find(x=>x.id===m.id).winner,winner);
   if(!correctionChecked&&t.matches.filter(x=>x.phase==='group').every(x=>x.status==='done')){
    correctionChecked=true;const g=t.matches.find(x=>x.phase==='group'&&x.players.includes(ids[0])&&x.players.includes(ids[1]));
@@ -63,6 +63,15 @@ const database='dart_tournament_verify_'+Date.now();let pool;
  assert.equal(Number((await pool.query("SELECT value FROM special_events WHERE board_id=$1 AND round_number=$2 AND event_type='HIGH_FINISH'",[final.boardId,final.roundIndex+1])).rows[0].value),120);
  await assert.rejects(changeTournament(session.id,{...correction,matchId:'g1',revision:t.revision}),/Folgespiel/);
  assert.equal((await getTournament(session.id)).revision,t.revision);
+ const locked=t.matches.find(m=>m.id==='g1');
+ const snapshot=async()=> (await api.getSessionDetail(session.id)).boards.find(b=>b.id===locked.boardId);
+ const previous=await snapshot();
+ const altered=previous.scores.map(row=>row.roundNumber===locked.roundIndex+1?{...row,darts:12}:row);
+ await assert.rejects(api.saveBoardScores(locked.boardId,{scores:altered,specialEvents:previous.specialEvents}),/Folgespiel/);
+ await assert.rejects(api.saveBoardScores(locked.boardId,{scores:[],specialEvents:[]}),/Folgespiel/);
+ await assert.rejects(api.replaceBoardPlayers(locked.boardId,[]),/Turnierplan/);
+ await assert.rejects(changeTournament(session.id,{action:'sync',matchId:locked.id,revision:t.revision}),/Folgespiel/);
+ assert.deepEqual(await snapshot(),previous);
  console.log('PASS: atomic completed-match correction, special persistence and follow-up lock.');
  // The regular tournament above must not contribute to the combined ranking.
  for(const type of ['Training','Quartalsturnier']){
