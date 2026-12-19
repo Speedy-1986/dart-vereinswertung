@@ -6,6 +6,10 @@ Vereinsdaten eintragen. GitHub Actions übernimmt nach einem Merge in main
 alle Einträge nach der höchsten bereits veröffentlichten regulären Release-Version bis zur aktuellen
 Version. Ein Tag allein gilt nicht als veröffentlichtes Release.
 
+## 20261214-16
+
+- Diese Version testet die automatische Veröffentlichung auf GitHub nach dem Merge. Die Funktionen der Dartsverwaltung bleiben unverändert.
+
 ## 20261214-15
 
 - Gesperrte Turnierspiele zeigen Leg-Siege, Darts und Averages im Stil der Trainingsrunden.
