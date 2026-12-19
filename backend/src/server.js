@@ -10,6 +10,7 @@ const { URL } = require('url');
 const { pool, migrate, withTransaction } = require('./db');
 const { getTeams, saveTeam, archiveTeam, sessionTeams, replaceSessionTeams } = require('./teams');
 const { saveLive, getLive, listLive } = require('./live');
+const bar = require('./bar');
 
 const PORT = Number(process.env.PORT || 3000);
 const CORS_ORIGIN = process.env.CORS_ORIGIN || '*';
@@ -91,10 +92,12 @@ function normalizeSettingsRows(rows) {
     maxBoards: 5,
     clubName: 'Mein Verein',
     clubLogoSvg: null,
-    colors: { ...DEFAULT_COLORS }
+    colors: { ...DEFAULT_COLORS },
+    bar: { ...bar.DEFAULT_BAR, prices: { ...bar.DEFAULT_BAR.prices } }
   };
 
   for (const row of rows) {
+    if (row.key === 'bar') settings.bar = bar.validateBarSettings(JSON.parse(row.value));
     if (row.key === 'colors') settings.colors = validateColors(JSON.parse(row.value));
     if (row.key === 'clubName') settings.clubName = row.value;
     if (row.key === 'clubLogoSvg') settings.clubLogoSvg = row.value;
@@ -613,19 +616,8 @@ async function updateSession(sessionId, payload) {
   return getSessionDetail(sessionId);
 }
 
-async function closeSession(sessionId) {
-  const result = await pool.query(
-    `
-      UPDATE sessions
-      SET closed_at = COALESCE(closed_at, NOW()),
-          updated_at = NOW()
-      WHERE id = $1
-      RETURNING id
-    `,
-    [sessionId]
-  );
-
-  if (result.rowCount === 0) return null;
+async function closeSession(sessionId, payload = {}) {
+  await bar.closeBarSession(sessionId,payload);
   return getSessionDetail(sessionId);
 }
 
@@ -1193,6 +1185,25 @@ async function handleRequest(request, response) {
     return;
   }
 
+  if (path === '/api/bar/settings' && request.method === 'PUT') {
+    settingsAuth.requireAccess(request.headers.authorization);
+    sendJson(response,200,await bar.updateBarSettings(await readBody(request)));
+    return;
+  }
+  if (path === '/api/bar/month' && request.method === 'GET') {
+    sendJson(response,200,await bar.monthlyBar(url.searchParams.get('month')));
+    return;
+  }
+  const barMatch = path.match(/^\/api\/sessions\/(\d+)\/bar$/);
+  if (barMatch && request.method === 'GET') {
+    sendJson(response,200,await bar.getBar(Number(barMatch[1])));
+    return;
+  }
+  if (barMatch && request.method === 'POST') {
+    sendJson(response,200,await bar.changeBar(Number(barMatch[1]),await readBody(request)));
+    return;
+  }
+
   const sessionMatch = path.match(/^\/api\/sessions\/(\d+)$/);
   if (sessionMatch && request.method === 'GET') {
     const session = await getSessionDetail(Number(sessionMatch[1]));
@@ -1216,7 +1227,7 @@ async function handleRequest(request, response) {
 
   const sessionCloseMatch = path.match(/^\/api\/sessions\/(\d+)\/close$/);
   if (sessionCloseMatch && request.method === 'POST') {
-    const session = await closeSession(Number(sessionCloseMatch[1]));
+    const session = await closeSession(Number(sessionCloseMatch[1]), await readBody(request));
     if (!session) {
       sendError(response, 404, 'Spielabend nicht gefunden');
       return;
@@ -1269,8 +1280,7 @@ async function handleRequest(request, response) {
   }
 
   if (sessionMatch && request.method === 'DELETE') {
-    await assertSessionOpen(Number(sessionMatch[1]));
-    await pool.query('DELETE FROM sessions WHERE id = $1', [Number(sessionMatch[1])]);
+    await bar.deleteBarSafeSession(Number(sessionMatch[1]));
     sendJson(response, 200, { ok: true });
     return;
   }

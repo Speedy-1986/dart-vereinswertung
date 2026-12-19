@@ -1,0 +1,42 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+const ctx={Intl,Date};
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../public/bar.js'),'utf8'),ctx);
+test('cash amounts are parsed exactly without float rounding',()=>{
+  for (const [value,result] of [['1,50',150],['0.10',10],['20',2000],['0',0],['1.999',null],['-1',null],['',null]]) assert.equal(ctx.barCents(value),result);
+});
+test('monthly summary has aggregate values only',()=>{
+  const report={month:'2026-12',drinks:[{drink:'beer',count:3,valueCents:450}],count:3,valueCents:450,paidCents:300,openCents:150,oldPaymentsCents:100,receiptsCents:400};
+  const text=ctx.barEmailText(report);
+  assert.ok(text.includes('Dezember 2026'));
+  assert.ok(text.includes('Bier: 3'));
+  assert.ok(text.includes('4,50'));
+  assert.ok(text.includes('4,00'));
+});
+
+test('evening selector only uses open evenings and chooses the only active evening',()=>{
+  ctx.state={sessions:[{id:1,playedOn:'2026-12-19',closed:true},{id:2,playedOn:'2026-12-18',closed:false}],settings:{developmentMode:false}};
+  assert.deepEqual(Array.from(ctx.barSessionList(),s=>s.id),[2]);
+  assert.equal(ctx.chooseBarSession(1),2);
+  ctx.state.sessions.push({id:3,playedOn:'2026-12-19',closed:false});
+  assert.deepEqual(Array.from(ctx.barSessionList(),s=>s.id),[3,2]);
+  assert.equal(ctx.chooseBarSession(2),2);
+  ctx.state.sessions.forEach(s=>s.closed=true);
+  assert.equal(ctx.chooseBarSession(null),null);
+  ctx.state.settings.developmentMode=true;
+  assert.equal(ctx.chooseBarSession(null,1),1);
+});
+
+test('quick menu omits euro amounts, billing retains them',()=>{
+  ctx.escapeHtml=String;
+  ctx.state={settings:{bar:{prices:{beer:150,cola:100,water:50}},developmentMode:false}};
+  const account={name:'Anna',key:'m:1',status:'open',drinks:[{drink:'beer',count:1,priceCents:150}],totalCents:150,allocatedCents:0,balanceCents:150,previousCents:0,dueCents:150,creditCents:0,previous:[]};
+  const quick=ctx.barAccountHtml(account,false,{closedAt:null});
+  const billing=ctx.barAccountHtml(account,true,{closedAt:null});
+  assert.doesNotMatch(quick,/€|Betrag des Abends/);
+  assert.match(billing,/€|Betrag des Abends/);
+});
