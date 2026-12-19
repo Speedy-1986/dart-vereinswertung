@@ -57,3 +57,15 @@ test('quick menu moves closed accounts below open accounts without status text',
   assert.match(billing,/€/);
   vm.runInContext("barState.view='quick'",ctx);
 });
+
+test('billing places the selected account above the participant list and labels the test report',()=>{
+  ctx.state={settings:{bar:{prices:{beer:150,cola:100,water:50}},developmentMode:false}};
+  ctx.escapeHtml=String;
+  const account={name:'Anna',key:'m:1',status:'open',drinks:[],totalCents:0,allocatedCents:0,balanceCents:0,previousCents:0,dueCents:0,creditCents:0,previous:[]};
+  vm.runInContext("barState.view='billing';barState.selected='m:1'",ctx);
+  const html=ctx.barEveningHtml({accounts:[account],session:{closedAt:null}});
+  assert.ok(html.indexOf('class="bar-account')<html.indexOf('class="bar-people"'));
+  assert.match(html,/tabindex="-1"/);
+  assert.match(ctx.barMonthLabel({month:'2026-12',test:true}),/Test/);
+  vm.runInContext("barState.view='quick';barState.selected=null",ctx);
+});

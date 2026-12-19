@@ -82,3 +82,8 @@
 
 /* Abgeschlossene Teilnehmer bleiben einsehbar, stehen jedoch am Listenende. */
 .bar-person.is-closed, .bar-account.is-closed { opacity:.48; filter:grayscale(1); }
+
+.bar-account { scroll-margin-top:12px; }
+.bar-account:focus { outline:none; }
+.bar-account + .bar-people { margin-top:14px; }
+.bar-test-toggle { color:var(--red); margin-top:8px; }

@@ -1,6 +1,6 @@
 const BAR_DRINKS = [['beer','Bier'],['cola','Cola'],['water','Wasser']];
 const BAR_STATUS = {open:'Offen',paid:'Bezahlt',written:'Angeschrieben'};
-const barState = { view:'quick', sessionId:null, data:null, selected:null, month:null, report:null, loading:false, pending:false, generation:0 };
+const barState = { view:'quick', sessionId:null, data:null, selected:null, month:null, monthTest:false, report:null, loading:false, pending:false, generation:0 };
 
 function barMoney(cents) {
   return new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format((cents || 0)/100);
@@ -99,7 +99,7 @@ async function loadBarMonth() {
   const generation=++barState.generation;
   barState.loading=true;
   try {
-    const report=await api('/bar/month?month='+encodeURIComponent(barState.month));
+    const report=await api('/bar/month?month='+encodeURIComponent(barState.month)+(barState.monthTest?'&test=1':''));
     if(generation===barState.generation) barState.report=report;
   } catch(error) {if(generation===barState.generation){barState.error=error.message;showToast(error.message);}}
   finally {if(generation===barState.generation){barState.loading=false;if(state.tab==='bar')renderBar();}}
@@ -107,7 +107,7 @@ async function loadBarMonth() {
 function barNavigate(view) {
   barState.view=view;barState.selected=null;barState.error=null;barState.generation++;barState.loading=false;
   if(view==='month'){
-    barState.month ||= barMonthNow();barState.report=null;
+    barState.month ||= barMonthNow();barState.monthTest=Boolean(state.settings.developmentMode && state.sessions.find(s=>s.id===barState.sessionId)?.gameType==='Test');barState.report=null;
     renderBar();return;
   }
   barState.data=null;renderBar();
@@ -119,7 +119,8 @@ function renderBar() {
   const active=state.sessions.find(s=>s.id===barState.sessionId);
   const navigation='<div class="bar-subnav">'+[['quick','Quickmenü'],['billing','Abrechnung'],['month','Monatsabrechnung']].map(([key,title])=>
     '<button class="button '+(barState.view===key?'':'secondary')+'" data-bar-view="'+key+'" type="button">'+title+'</button>').join('')+'</div>';
-  const toolbar=monthly?'<label class="field">Monat<input type="month" id="barMonth" value="'+escapeHtml(barState.month || barMonthNow())+'"></label>':
+  const toolbar=monthly?'<label class="field">Monat<input type="month" id="barMonth" value="'+escapeHtml(barState.month || barMonthNow())+'"></label>'+
+    (state.settings.developmentMode?'<label class="inline-check bar-test-toggle"><input type="checkbox" id="barMonthTest" '+(barState.monthTest?'checked':'')+'> Testdaten</label>':''):
     sessions.length>1?'<label class="field">Spielabend<select id="barSession">'+
       (active?.closed?'<option value="'+active.id+'" selected disabled>'+escapeHtml(sessionLabel(active))+' · Abgeschlossen</option>':'')+
       sessions.map(s=>'<option value="'+s.id+'" '+(s.id===barState.sessionId?'selected':'')+'>'+escapeHtml(deDate(s.playedOn)+' · '+s.gameType+' · '+s.gameMode+' · '+s.checkinMode+' / '+s.finishMode)+'</option>').join('')+'</select></label>':
@@ -149,6 +150,8 @@ function renderBar() {
   if(app.querySelector('#barRetry'))app.querySelector('#barRetry').onclick=refresh;
   if(monthly){
     app.querySelector('#barMonth').onchange=event=>{barState.month=event.target.value;barState.report=null;barState.error=null;barState.loading=false;renderBar();};
+    const testToggle=app.querySelector('#barMonthTest');
+    if(testToggle)testToggle.onchange=event=>{barState.monthTest=event.target.checked;barState.report=null;barState.error=null;barState.loading=false;renderBar();};
     if(barState.report)bindBarMonth();
     else if(!barState.loading&&!barState.error){barState.month ||= barMonthNow();loadBarMonth();}
   } else {
@@ -171,8 +174,8 @@ function barEveningHtml(data) {
     (billing?'<span class="bar-person-bottom"><b>'+barMoney(account.totalCents)+'</b>'+barStatus(account)+'</span>':'')+'</button>').join('');
   const showList=billing||!selected;
   return '<section class="panel bar-evening">'+(billing?'<div class="panel-heading"><h2>Abrechnung</h2></div>':'')+
-    (showList?'<div class="bar-people">'+(cards||'<span class="compact-meta">Keine Teilnehmer ausgewählt.</span>')+'</div>':'')+
     (selected?barAccountHtml(selected,billing,data.session):'')+
+    (showList?'<div class="bar-people">'+(cards||'<span class="compact-meta">Keine Teilnehmer ausgewählt.</span>')+'</div>':'')+
     (!showList?'<div class="bar-bottom"><button type="button" class="button secondary" id="barBack">Zurück</button></div>':'')+'</section>';
 
 }
@@ -186,7 +189,7 @@ function barAccountHtml(account,billing,session) {
       '<button class="button secondary bar-minus" data-bar-remove="'+key+'" type="button" aria-label="'+label+' entfernen" '+(!editable||!count?'disabled':'')+'>−1</button>'+
       (billing?'<small class="compact-meta">'+escapeHtml(prices||'—')+'</small>':'')+'</div>';
   }).join('');
-  return '<div class="bar-account '+(!billing&&account.status!=='open'?'is-closed':'')+'"><div class="panel-heading"><h3>'+escapeHtml(account.name)+'</h3>'+(billing?barStatus(account):'')+'</div><div class="bar-drinks">'+rows+'</div>'+
+  return '<div tabindex="-1" class="bar-account '+(!billing&&account.status!=='open'?'is-closed':'')+'"><div class="panel-heading"><h3>'+escapeHtml(account.name)+'</h3>'+(billing?barStatus(account):'')+'</div><div class="bar-drinks">'+rows+'</div>'+
     (billing?'<div class="bar-totals"><span>Betrag des Abends</span><strong>'+barMoney(account.totalCents)+'</strong>'+
     '<span>Bereits verrechnet</span><strong>'+barMoney(account.allocatedCents)+'</strong><span>Offener Betrag des Abends</span><strong>'+barMoney(account.balanceCents)+'</strong>'+
     '<span>Altbeträge / Guthaben</span><strong>'+barMoney(account.previousCents)+'</strong>'+
@@ -223,12 +226,16 @@ async function barMutate(action,account,extra={}) {
     return false;
   } finally {
     barState.pending=false;
-    if(state.tab==='bar')renderBar();
+    if(state.tab==='bar'){renderBar();if(barState.view==='billing'&&barState.selected)focusBarAccount();}
   }
+}
+function focusBarAccount() {
+  const panel=app.querySelector('.bar-account');
+  if(panel){panel.focus({preventScroll:true});panel.scrollIntoView({block:'start'});}
 }
 function bindBarEvening() {
   const account=barState.data.accounts.find(a=>a.key===barState.selected);
-  app.querySelectorAll('[data-bar-account]').forEach(button=>button.onclick=()=>{barState.selected=button.dataset.barAccount;renderBar();app.querySelector('.bar-account')?.scrollIntoView({block:'nearest'});});
+  app.querySelectorAll('[data-bar-account]').forEach(button=>button.onclick=()=>{barState.selected=button.dataset.barAccount;renderBar();focusBarAccount();});
   app.querySelectorAll('[data-bar-drink]').forEach(button=>button.onclick=()=>barMutate('add',account,{drink:button.dataset.barDrink}));
   app.querySelectorAll('[data-bar-remove]').forEach(button=>button.onclick=()=>barMutate('remove',account,{drink:button.dataset.barRemove}));
   const bind=(id,fn)=>{const button=app.querySelector('#'+id);if(button)button.onclick=fn;};
@@ -290,7 +297,7 @@ async function barCloseConfirmation(sessionId) {
   });
 }
 function barMonthLabel(report) {
-  return new Intl.DateTimeFormat('de-DE',{month:'long',year:'numeric'}).format(new Date(report.month+'-01T12:00:00'));
+  return new Intl.DateTimeFormat('de-DE',{month:'long',year:'numeric'}).format(new Date(report.month+'-01T12:00:00'))+(report.test?' · Test':'');
 }
 function barMonthRows(report) {
   return [...BAR_DRINKS.map(([key,label])=>{const row=report.drinks.find(d=>d.drink===key);return [label,String(row?.count||0),barMoney(row?.valueCents||0)];}),
@@ -337,7 +344,7 @@ async function shareBarMonth(report) {
     for(const [label,cents] of barFinanceRows(report)){y+=45;ctx.fillText(label,35,y);ctx.textAlign='right';ctx.fillText(barMoney(cents),1060,y);ctx.textAlign='left';}
     const blob=await canvasBlob(canvas);
     if(!blob)throw new Error('Bild konnte nicht erstellt werden.');
-    const file=new File([blob],'Getränkeabrechnung-'+report.month+'.png',{type:'image/png'});
+    const file=new File([blob],'Getränkeabrechnung-'+report.month+(report.test?'-Test':'')+'.png',{type:'image/png'});
     if(navigator.canShare?.({files:[file]}))await navigator.share({title:'Getränkeabrechnung '+barMonthLabel(report),files:[file]});
     else {const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download=file.name;link.click();URL.revokeObjectURL(link.href);}
   }catch(error){if(error.name!=='AbortError')showToast(error.message);}

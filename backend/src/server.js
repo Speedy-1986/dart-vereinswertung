@@ -1191,7 +1191,7 @@ async function handleRequest(request, response) {
     return;
   }
   if (path === '/api/bar/month' && request.method === 'GET') {
-    sendJson(response,200,await bar.monthlyBar(url.searchParams.get('month')));
+    sendJson(response,200,await bar.monthlyBar(url.searchParams.get('month'),url.searchParams.get('test') === '1'));
     return;
   }
   const barMatch = path.match(/^\/api\/sessions\/(\d+)\/bar$/);
