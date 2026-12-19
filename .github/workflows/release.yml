@@ -1,12 +1,12 @@
 name: GitHub-Release aus dem Änderungsprotokoll
 on:
-  pull_request_target:
-    types: [closed]
+  push:
     branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: write
+  pull-requests: read
 
 concurrency:
   group: release-main
@@ -14,11 +14,11 @@ concurrency:
 
 jobs:
   release:
-    if: github.event.pull_request.merged == true || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      TARGET: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+      TARGET: ${{ github.sha }}
     steps:
       # Kein Checkout und keine Ausführung von Code aus dem Pull Request.
       - name: Version prüfen und neue Einträge veröffentlichen
@@ -31,6 +31,13 @@ jobs:
 
           def api(path, *args):
               return subprocess.check_output(['gh', 'api', repo + path, *args], text=True)
+
+          if os.environ['GITHUB_EVENT_NAME'] == 'push':
+              pulls = json.loads(api('/commits/' + target + '/pulls'))
+              if not any(pr['merged_at'] and pr['base']['ref'] == 'main'
+                         and pr['merge_commit_sha'] == target for pr in pulls):
+                  print('Kein Pull-Request-Merge in main.')
+                  raise SystemExit(0)
 
           def read(path):
               return api('/contents/' + path + '?ref=' + target, '-H', 'Accept: application/vnd.github.raw+json')
