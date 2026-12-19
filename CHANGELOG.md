@@ -12,6 +12,7 @@ Version. Ein Tag allein gilt nicht als veröffentlichtes Release.
 - Zahlungen einschließlich Rückgeld, Anschreiben von Mitgliedern, offene Altbeträge sowie gesperrte und im Entwicklungsmodus korrigierbare Abrechnungen.
 - Prüfung offener Abrechnungen beim Abschließen eines Abends. Gäste müssen am selben Abend vollständig bezahlen.
 - Monatsauswertung mit getrennten Getränkewerten und Zahlungseingängen sowie Teilen als Bild und vorbereiteter E-Mail.
+- Kompaktes Quickmenü mit Bedienleiste unter den Teilnehmern. Die Abendauswahl erscheint nur bei mehreren offenen Abenden. Geldbeträge stehen ausschließlich in der Abrechnungsansicht.
 
 ## 20261214-16
 

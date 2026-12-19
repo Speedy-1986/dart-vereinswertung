@@ -60,14 +60,23 @@ function barMonthNow() {
   return now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
 }
 function barSessionList() {
-  return state.sessions.slice().sort((a,b)=>Number(a.closed)-Number(b.closed)||b.playedOn.localeCompare(a.playedOn)||b.id-a.id);
+  return state.sessions.filter(session => !session.closed)
+    .sort((a,b)=>b.playedOn.localeCompare(a.playedOn)||b.id-a.id);
+}
+function chooseBarSession(preferredId, historicalId = null) {
+  const open = barSessionList();
+  if (state.settings.developmentMode && historicalId && state.sessions.some(s=>s.id===historicalId && s.closed)) return historicalId;
+  return open.find(s=>s.id===preferredId)?.id || open[0]?.id || null;
 }
 function enterBar() {
   barState.view='quick';
   barState.generation++;barState.loading=false;barState.error=null;
   barState.selected=null;
   barState.data=null;
-  barState.sessionId=state.activeSession?.id || barSessionList()[0]?.id || null;
+  // A deliberately opened historic evening is still available for corrections
+  // in development mode. The normal evening selector contains open evenings.
+  barState.historicalId=state.settings.developmentMode && state.activeSession?.closed ? state.activeSession.id : null;
+  barState.sessionId=chooseBarSession(state.activeSession?.id,barState.historicalId);
 }
 async function loadBarData() {
   const id=barState.sessionId;
@@ -107,20 +116,35 @@ function renderBar() {
   if (!state.settings.bar?.enabled) {app.innerHTML='<section class="panel">Thekenverwaltung ist deaktiviert.</section>';return;}
   const monthly=barState.view==='month';
   const sessions=barSessionList();
-  if(!barState.sessionId && sessions.length)barState.sessionId=sessions[0].id;
+  const active=state.sessions.find(s=>s.id===barState.sessionId);
   const navigation='<div class="bar-subnav">'+[['quick','Quickmenü'],['billing','Abrechnung'],['month','Monatsabrechnung']].map(([key,title])=>
     '<button class="button '+(barState.view===key?'':'secondary')+'" data-bar-view="'+key+'" type="button">'+title+'</button>').join('')+'</div>';
   const toolbar=monthly?'<label class="field">Monat<input type="month" id="barMonth" value="'+escapeHtml(barState.month || barMonthNow())+'"></label>':
-    '<label class="field">Spielabend<select id="barSession">'+sessions.map(s=>'<option value="'+s.id+'" '+(s.id===barState.sessionId?'selected':'')+'>'+escapeHtml(deDate(s.playedOn)+' · '+s.gameType+' · '+s.gameMode+' · '+s.checkinMode+' / '+s.finishMode)+(s.closed?' · Abgeschlossen':'')+'</option>').join('')+'</select></label>';
+    sessions.length>1?'<label class="field">Spielabend<select id="barSession">'+
+      (active?.closed?'<option value="'+active.id+'" selected disabled>'+escapeHtml(sessionLabel(active))+' · Abgeschlossen</option>':'')+
+      sessions.map(s=>'<option value="'+s.id+'" '+(s.id===barState.sessionId?'selected':'')+'>'+escapeHtml(deDate(s.playedOn)+' · '+s.gameType+' · '+s.gameMode+' · '+s.checkinMode+' / '+s.finishMode)+'</option>').join('')+'</select></label>':
+    active?.closed?'<span class="compact-meta">'+escapeHtml(sessionLabel(active))+' · Abgeschlossen</span>':'';
   let body='';
   if (barState.error) body='<div class="empty-state">'+escapeHtml(barState.error)+' <button class="button secondary" id="barRetry">Erneut laden</button></div>';
   else if(monthly && barState.report)body=barMonthHtml(barState.report);
   else if(!monthly && barState.data)body=barEveningHtml(barState.data);
-  else if(!monthly && !barState.sessionId)body='<div class="empty-state">Kein Spielabend vorhanden.</div>';
+  else if(!monthly && !barState.sessionId)body='<div class="empty-state">Kein offener Spielabend vorhanden.</div>';
   else body='<div class="empty-state">Wird geladen …</div>';
-  app.innerHTML=navigation+'<section class="panel bar-toolbar"><div>'+toolbar+'</div><button class="button secondary" id="barRefresh" type="button">Aktualisieren</button></section>'+body;
+  const guestButton=!monthly && barState.data && !barState.data.session.closedAt && state.settings.bar.guests &&
+    (barState.view==='billing'||!barState.selected) ? '<button class="button secondary bar-guest-footer" type="button" id="barAddGuest">Gast hinzufügen</button>' : '';
+  app.innerHTML=body+'<div class="bar-footer">'+navigation+'<section class="panel bar-toolbar">'+
+    (toolbar?'<div>'+toolbar+'</div>':'')+'<button class="button secondary" id="barRefresh" type="button">Aktualisieren</button></section>'+guestButton+'</div>';
   app.querySelectorAll('[data-bar-view]').forEach(button=>button.onclick=()=>barNavigate(button.dataset.barView));
-  const refresh=()=>{barState.error=null;barState.loading=false;monthly?loadBarMonth():loadBarData();};
+  const refresh=async()=>{
+    barState.error=null;
+    barState.loading=false;
+    if(monthly){loadBarMonth();return;}
+    try { await loadSessions(); }
+    catch(error) { showToast(error.message);return; }
+    const selected=chooseBarSession(barState.sessionId,barState.historicalId);
+    if(selected!==barState.sessionId){barState.selected=null;barState.data=null;barState.sessionId=selected;}
+    if(selected)loadBarData();else renderBar();
+  };
   app.querySelector('#barRefresh').onclick=refresh;
   if(app.querySelector('#barRetry'))app.querySelector('#barRetry').onclick=refresh;
   if(monthly){
@@ -128,7 +152,8 @@ function renderBar() {
     if(barState.report)bindBarMonth();
     else if(!barState.loading&&!barState.error){barState.month ||= barMonthNow();loadBarMonth();}
   } else {
-    app.querySelector('#barSession').onchange=event=>{barState.sessionId=Number(event.target.value);barState.data=null;barState.selected=null;barState.error=null;barState.loading=false;renderBar();};
+    const sessionSelect=app.querySelector('#barSession');
+    if(sessionSelect)sessionSelect.onchange=event=>{barState.sessionId=Number(event.target.value);barState.historicalId=null;barState.data=null;barState.selected=null;barState.error=null;barState.loading=false;renderBar();};
     if(barState.data)bindBarEvening();
     else if(!barState.loading&&!barState.error&&barState.sessionId)loadBarData();
   }
@@ -139,13 +164,13 @@ function barEveningHtml(data) {
   const cards=data.accounts.map(account=>'<button type="button" data-bar-account="'+escapeHtml(account.key)+'" class="bar-person '+(selected?.key===account.key?'is-selected':'')+'">'+
     '<strong>'+escapeHtml(account.name)+(account.guest?' <small class="compact-meta">Gast</small>':'')+'</strong>'+
     '<span class="bar-person-counts">'+BAR_DRINKS.map(([key,label])=>'<span>'+label+' <b>'+barCount(account,key)+'</b></span>').join('')+'</span>'+
-    '<span class="bar-person-bottom"><b>'+barMoney(account.totalCents)+'</b>'+barStatus(account)+'</span></button>').join('');
+    '<span class="bar-person-bottom">'+(billing?'<b>'+barMoney(account.totalCents)+'</b>':'')+barStatus(account)+'</span></button>').join('');
   const showList=billing||!selected;
-  const guestButton=state.settings.bar.guests&&!data.session.closedAt?'<button class="button secondary" type="button" id="barAddGuest">Gast hinzufügen</button>':'';
-  return '<section class="panel bar-evening"><div class="panel-heading"><h2>'+ (billing?'Abrechnung':'Quickmenü')+'</h2>'+ (showList?guestButton:'<button type="button" class="button secondary" id="barBack">Zurück</button>')+'</div>'+
+  return '<section class="panel bar-evening">'+(billing?'<div class="panel-heading"><h2>Abrechnung</h2></div>':'')+
     (showList?'<div class="bar-people">'+(cards||'<span class="compact-meta">Keine Teilnehmer ausgewählt.</span>')+'</div>':'')+
     (selected?barAccountHtml(selected,billing,data.session):'')+
-    (!billing?'<div class="bar-bottom"><button class="button" id="barBilling" type="button">Abrechnung</button></div>':'')+'</section>';
+    (!showList?'<div class="bar-bottom"><button type="button" class="button secondary" id="barBack">Zurück</button></div>':'')+'</section>';
+
 }
 function barAccountHtml(account,billing,session) {
   const editable=account.status==='open'&&(!session.closedAt||(state.settings.developmentMode&&account.correctionOpen));
@@ -153,17 +178,17 @@ function barAccountHtml(account,billing,session) {
     const count=barCount(account,key);
     const prices=account.drinks.filter(row=>row.drink===key).map(row=>row.count+' × '+barMoney(row.priceCents)).join(' · ');
     return '<div class="bar-drink"><button class="bar-drink-add" type="button" data-bar-drink="'+key+'" '+(!editable?'disabled':'')+'>'+
-      '<span>'+label+'</span><strong>'+count+'</strong><span>+1 · '+barMoney(state.settings.bar.prices[key])+'</span></button>'+
+      '<span>'+label+'</span><strong>'+count+'</strong><span>+1'+(billing?' · '+barMoney(state.settings.bar.prices[key]):'')+'</span></button>'+
       '<button class="button secondary bar-minus" data-bar-remove="'+key+'" type="button" aria-label="'+label+' entfernen" '+(!editable||!count?'disabled':'')+'>−1</button>'+
       (billing?'<small class="compact-meta">'+escapeHtml(prices||'—')+'</small>':'')+'</div>';
   }).join('');
   return '<div class="bar-account"><div class="panel-heading"><h3>'+escapeHtml(account.name)+'</h3>'+barStatus(account)+'</div><div class="bar-drinks">'+rows+'</div>'+
-    '<div class="bar-totals"><span>Betrag des Abends</span><strong>'+barMoney(account.totalCents)+'</strong>'+
-    (billing?'<span>Bereits verrechnet</span><strong>'+barMoney(account.allocatedCents)+'</strong><span>Offener Betrag des Abends</span><strong>'+barMoney(account.balanceCents)+'</strong>'+
+    (billing?'<div class="bar-totals"><span>Betrag des Abends</span><strong>'+barMoney(account.totalCents)+'</strong>'+
+    '<span>Bereits verrechnet</span><strong>'+barMoney(account.allocatedCents)+'</strong><span>Offener Betrag des Abends</span><strong>'+barMoney(account.balanceCents)+'</strong>'+
     '<span>Altbeträge / Guthaben</span><strong>'+barMoney(account.previousCents)+'</strong>'+
     (account.previous.length?'<div class="bar-old">'+account.previous.map(p=>'<div>'+escapeHtml(deDate(p.date))+' <b>'+barMoney(p.balanceCents)+'</b></div>').join('')+'</div>':'')+
     '<span>Zu zahlen</span><strong class="bar-due">'+barMoney(account.dueCents)+'</strong>'+
-    (account.creditCents?'<span>Guthaben</span><strong>'+barMoney(account.creditCents)+'</strong>':''):'')+'</div>'+
+    (account.creditCents?'<span>Guthaben</span><strong>'+barMoney(account.creditCents)+'</strong>':'')+'</div>':'')+
     (billing&&editable?'<div class="bar-bottom"><button type="button" class="button" id="barPay">Bezahlen</button>'+
       (!account.guest?'<button type="button" class="button secondary" id="barWrite">Anschreiben</button>':'<small class="compact-meta">Gäste müssen am selben Abend bezahlen.</small>')+'</div>':'')+
     ((account.status!=='open'||(session.closedAt&&account.id&&!account.correctionOpen))&&state.settings.developmentMode?'<button class="button warning" type="button" id="barUnlock">Abrechnung aufschließen</button>':'')+'</div>';
@@ -204,7 +229,6 @@ function bindBarEvening() {
   app.querySelectorAll('[data-bar-remove]').forEach(button=>button.onclick=()=>barMutate('remove',account,{drink:button.dataset.barRemove}));
   const bind=(id,fn)=>{const button=app.querySelector('#'+id);if(button)button.onclick=fn;};
   bind('barBack',()=>{barState.selected=null;renderBar();});
-  bind('barBilling',()=>barNavigate('billing'));
   bind('barAddGuest',async()=>{const name=await barGuestDialog();if(name)barMutate('guest',null,{name});});
   bind('barPay',()=>barPaymentDialog(account));
   bind('barWrite',()=>{if(window.confirm('Abrechnung abschließen und offenen Betrag anschreiben?'))barMutate('write',account,{expectedDue:account.dueCents});});
