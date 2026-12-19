@@ -364,15 +364,100 @@ async function monthlyBar(month, testMode = false) {
   });
 }
 
+// A test payment can cover multiple evenings. Retain the cash actually
+// allocated to surviving invoices, and keep only balanced credit transfers.
+function remainingTestAllocations(allocations, removedIds) {
+  const kept = allocations.filter(row => !removedIds.has(row.id));
+  const positives = kept.filter(row => row.cents > 0);
+  const negatives = kept.filter(row => row.cents < 0);
+  let credit = Math.min(
+    positives.reduce((n,row)=>n+row.cents-row.cashCents,0),
+    negatives.reduce((n,row)=>n-row.cents,0)
+  );
+  let creditForDebts = credit;
+  const result = [];
+  for (const row of positives) {
+    const used = Math.min(creditForDebts,row.cents-row.cashCents);
+    creditForDebts -= used;
+    if (row.cashCents+used) result.push({id:row.id,cents:row.cashCents+used,cashCents:row.cashCents});
+  }
+  for (const row of negatives) {
+    const used = Math.min(credit,-row.cents);
+    credit -= used;
+    if (used) result.push({id:row.id,cents:-used,cashCents:0});
+  }
+  return result;
+}
+
+async function deleteTestBarHistory(client, sessionId, accounts) {
+  const removed = new Set(accounts);
+  const affected = new Set();
+  const payments = (await client.query(`
+    SELECT p.id,p.account_id AS "accountId",p.amount_cents AS "amountCents",p.given_cents AS "givenCents",s.game_type AS "gameType"
+    FROM bar_payments p JOIN bar_accounts a ON a.id=p.account_id JOIN sessions s ON s.id=a.session_id
+    WHERE p.account_id=ANY($1::int[]) OR EXISTS (
+      SELECT 1 FROM bar_allocations al WHERE al.payment_id=p.id AND al.account_id=ANY($1::int[]))
+    ORDER BY p.id`,[accounts])).rows;
+  for (const payment of payments) {
+    const allocations = (await client.query(`
+      SELECT al.account_id AS id,al.amount_cents AS cents,al.cash_cents AS "cashCents",s.game_type AS "gameType"
+      FROM bar_allocations al JOIN bar_accounts a ON a.id=al.account_id JOIN sessions s ON s.id=a.session_id
+      WHERE al.payment_id=$1 ORDER BY al.account_id`,[payment.id])).rows;
+    if (payment.gameType!=='Test' || allocations.some(row=>row.gameType!=='Test')) {
+      fail('Eine Zahlung ist mit einem regulären Abend verbunden. Löschung abgebrochen.',409);
+    }
+    affected.add(payment.accountId);
+    allocations.forEach(row=>affected.add(row.id));
+    const remaining = removed.has(payment.accountId) ? [] : remainingTestAllocations(allocations,removed);
+    await client.query('DELETE FROM bar_allocations WHERE payment_id=$1',[payment.id]);
+    if (!remaining.length) {
+      await client.query("DELETE FROM bar_actions WHERE action='pay' AND details->>'paymentId'=$1",[String(payment.id)]);
+      await client.query('DELETE FROM bar_payments WHERE id=$1',[payment.id]);
+      continue;
+    }
+    const amountCents=remaining.reduce((n,row)=>n+row.cashCents,0);
+    const changeCents=payment.givenCents-payment.amountCents;
+    const givenCents=amountCents+changeCents;
+    await client.query('UPDATE bar_payments SET amount_cents=$2,given_cents=$3 WHERE id=$1',[payment.id,amountCents,givenCents]);
+    for (const row of remaining) {
+      await client.query('INSERT INTO bar_allocations(payment_id,account_id,amount_cents,cash_cents) VALUES($1,$2,$3,$4)',
+        [payment.id,row.id,row.cents,row.cashCents]);
+    }
+    await client.query("UPDATE bar_actions SET details=$2::jsonb WHERE action='pay' AND details->>'paymentId'=$1",
+      [String(payment.id),JSON.stringify({paymentId:payment.id,amountCents,givenCents,changeCents,allocations:remaining})]);
+  }
+  await client.query('DELETE FROM bar_actions WHERE session_id=$1 OR account_id=ANY($2::int[])',[sessionId,accounts]);
+  await client.query('DELETE FROM bar_drinks WHERE account_id=ANY($1::int[])',[accounts]);
+  await client.query('DELETE FROM bar_accounts WHERE id=ANY($1::int[])',[accounts]);
+  const survivors=[...affected].filter(id=>!removed.has(id));
+  if (survivors.length) {
+    const rows=(await client.query(accountQuery+' WHERE a.id=ANY($1::int[])',[survivors])).rows;
+    for (const row of rows) {
+      let status=row.status;
+      if (row.status==='paid' && row.balanceCents>0) {
+        const session=await evening(client,row.sessionId);
+        status=session.closedAt?'written':'open';
+      }
+      await setStatus(client,row.id,status);
+    }
+  }
+}
+
 async function deleteBarSafeSession(sessionId) {
   await withTransaction(async client => {
     await lockBar(client);
     const session = await evening(client,sessionId);
     if (session.closedAt) fail('Dieser Spielabend ist abgeschlossen.',423);
-    if ((await client.query('SELECT 1 FROM bar_accounts WHERE session_id=$1 LIMIT 1',[sessionId])).rowCount) fail('Der Abend enthält Getränkeabrechnungen und kann nicht gelöscht werden.',409);
+    const accounts=(await client.query('SELECT id FROM bar_accounts WHERE session_id=$1',[sessionId])).rows.map(row=>row.id);
+    if (session.gameType==='Test') {
+      if (!(await developmentMode(client))) fail('Testabende können nur in der Entwicklungsphase gelöscht werden.',403);
+      await deleteTestBarHistory(client,sessionId,accounts);
+    } else if (accounts.length) {
+      fail('Der Abend enthält reguläre Getränkeabrechnungen und kann nicht gelöscht werden.',409);
+    }
     await client.query('DELETE FROM sessions WHERE id=$1',[sessionId]);
   });
 }
 
 module.exports = { DEFAULT_BAR, validateBarSettings, migrateBar, settings, updateBarSettings, getBar,
-  changeBar, closeBarSession, monthlyBar, deleteBarSafeSession, paymentPlan, previousAccounts };
+  changeBar, closeBarSession, monthlyBar, deleteBarSafeSession, paymentPlan, previousAccounts, remainingTestAllocations };

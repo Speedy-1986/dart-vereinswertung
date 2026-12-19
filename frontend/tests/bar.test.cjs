@@ -69,3 +69,9 @@ test('billing places the selected account above the participant list and labels 
   assert.match(ctx.barMonthLabel({month:'2026-12',test:true}),/Test/);
   vm.runInContext("barState.view='quick';barState.selected=null",ctx);
 });
+
+test('closed billing statuses show money and a note rather than a lock',()=>{
+  assert.match(ctx.barStatus({status:'paid'}),/Bezahlt.*💶/);
+  assert.match(ctx.barStatus({status:'written'}),/Angeschrieben.*📝/);
+  assert.doesNotMatch(ctx.barStatus({status:'paid'})+ctx.barStatus({status:'written'}),/🔒/);
+});

@@ -6,6 +6,11 @@ Vereinsdaten eintragen. GitHub Actions übernimmt nach einem Merge in main
 alle Einträge nach der höchsten bereits veröffentlichten regulären Release-Version bis zur aktuellen
 Version. Ein Tag allein gilt nicht als veröffentlichtes Release.
 
+## 20261220-02
+
+- Testabende können in der Entwicklungsphase mitsamt Getränkebuchungen, Forderungen, Zahlungen und Korrekturprotokollen gelöscht werden. Abrechnungen anderer Testabende werden bei gemeinsamen Zahlungen entsprechend aktualisiert.
+- Geldschein bei bezahlten und Notizzettel bei angeschriebenen Abrechnungen ersetzen das Schloss.
+
 ## 20261220-01
 
 - In der Abrechnung steht der Eingabebereich oberhalb der Teilnehmerliste und erhält beim Auswählen und Korrigieren den Fokus.
