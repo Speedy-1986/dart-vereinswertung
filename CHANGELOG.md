@@ -6,6 +6,13 @@ Vereinsdaten eintragen. GitHub Actions übernimmt nach einem Merge in main
 alle Einträge nach der höchsten bereits veröffentlichten regulären Release-Version bis zur aktuellen
 Version. Ein Tag allein gilt nicht als veröffentlichtes Release.
 
+## 20261219-01
+
+- Optionale Thekenverwaltung mit Getränkepreisen, Quickmenü, Gastabrechnung, Einzelbuchungen und nachvollziehbaren historischen Preisen.
+- Zahlungen einschließlich Rückgeld, Anschreiben von Mitgliedern, offene Altbeträge sowie gesperrte und im Entwicklungsmodus korrigierbare Abrechnungen.
+- Prüfung offener Abrechnungen beim Abschließen eines Abends. Gäste müssen am selben Abend vollständig bezahlen.
+- Monatsauswertung mit getrennten Getränkewerten und Zahlungseingängen sowie Teilen als Bild und vorbereiteter E-Mail.
+
 ## 20261214-16
 
 - Diese Version testet die automatische Veröffentlichung auf GitHub nach dem Merge. Die Funktionen der Dartsverwaltung bleiben unverändert.

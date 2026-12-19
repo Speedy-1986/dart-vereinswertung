@@ -123,3 +123,22 @@ Bei unveränderter Version entfällt das Release. Fehlt der aktuelle Eintrag,
 schlägt der Lauf fehl. Nach einer Korrektur lässt sich der Workflow unter
 „Actions“ auf `main` auch manuell starten. Direkte Pushes lösen ihn nicht aus.
 Die Veröffentlichung ändert weder den Docker-Dienst noch die Live-Daten.
+
+### Optionale Thekenverwaltung
+
+Unter `/admin` → „Theke“ lassen sich die Thekenverwaltung, die Gastabrechnung,
+die Getränkepreise und die Empfänger der Monatsabrechnung einstellen.
+Die Theke ist zunächst deaktiviert. Alle Geldbeträge werden als ganze Cent
+gespeichert. Jede Getränkebuchung behält ihren ursprünglichen Preis.
+Abgeschlossene Abrechnungen sind gesperrt. Mitglieder können Beträge
+anschreiben lassen, Gäste müssen am selben Abend bezahlen. Guthaben nach
+nachträglichen Korrekturen bleiben nachvollziehbar und werden bei Mitgliedern
+mit künftigen offenen Beträgen verrechnet. Die Monatsabrechnung trennt den
+Verbrauch nach Spielabend von tatsächlichen Zahlungseingängen. Testabende
+werden von der regulären Getränkeauswertung und den regulären Forderungen
+getrennt gehalten.
+
+Die neuen Tabellen liegen in derselben PostgreSQL-Datenbank und sind in
+einer vollständigen Datenbanksicherung enthalten. Für den Integrationstest
+`backend/tests/bar.integration.cjs` ist eine separate leere Testdatenbank
+mit dem Namen `dart_bar_test` erforderlich.

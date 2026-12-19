@@ -1,4 +1,4 @@
-const APP_VERSION = '20261214-16';
+const APP_VERSION = '20261219-01';
 const DESIGN_COLORS = [["bg", "Seitenhintergrund", "#f7f4f8"], ["panel", "Kacheln", "#fffdfc"], ["ink", "Haupttext", "#211628"], ["muted", "Dezenter Text", "#706476"], ["line", "Rahmen", "#ded3e2"], ["field", "Eingabefelder", "#ffffff"], ["club", "Hauptfarbe", "#5b2866"], ["club-dark", "Dunkle Hauptfarbe", "#35113d"], ["club-soft", "Helle Hauptfarbe", "#f1e9f4"], ["gold", "Gold / Hervorhebung", "#c49a38"], ["red", "Rot / Fehler", "#a33a32"], ["blue", "Blau", "#315f87"], ["header-text", "Kopfbereich", "#fffdf7"]];
 function designColor(key) {
   const fallback = DESIGN_COLORS.find(c => c[0] === key)[2];
@@ -478,12 +478,18 @@ async function setTab(tab) {
       if (pin === null) return;
       const access = await api('/settings/unlock', { method: 'POST', body: JSON.stringify({ pin }) });
       settingsAccessToken = access.token;
+      state.settingsSubtab = 'general';
     } catch (error) {
       showToast(error.message);
       return;
     } finally { settingsUnlockPending = false; }
   } else {
     settingsAccessToken = null;
+  }
+  if (tab === 'bar') {
+    if (!state.settings.bar?.enabled) return;
+    try { await loadSessions(); } catch (error) { showToast(error.message); return; }
+    enterBar();
   }
   if (state.activeBoardId && tab !== 'boards') {
     await releaseActiveBoardLock();
@@ -528,6 +534,8 @@ function clubLogoUrl() {
 
 function updateStatusDisplay({ apiOnline = null } = {}) {
   applyDesignColors();
+  const barTab = document.querySelector('[data-tab="bar"]');
+  if (barTab) barTab.hidden = !state.settings.bar?.enabled;
   const clubline = document.querySelector('.clubline');
   if (clubline) clubline.textContent = state.settings.clubName || 'Mein Verein';
   const clubLogo = document.querySelector('.club-logo');
@@ -555,6 +563,7 @@ function updateStatusDisplay({ apiOnline = null } = {}) {
 }
 
 function syncLayoutMode() {
+  document.body.classList.toggle('bar-active', state.tab === 'bar');
   document.body.classList.toggle('board-focus-mode', state.tab === 'boards' && Boolean(state.activeSession && state.activeBoardId));
   document.body.classList.toggle('scoring-active', Boolean(state.scoring));
   document.body.classList.toggle('scoring-dark-active', Boolean(state.scoring) && scoringTheme() === 'dark');
@@ -569,6 +578,7 @@ function render() {
   if (state.tab === 'entry') renderEntry();
   if (state.tab === 'settings') renderSettings();
   if (state.tab === 'live') renderLive();
+  if (state.tab === 'bar') renderBar();
 }
 
 function renderEntry() {
@@ -2962,7 +2972,12 @@ async function closeActiveSession() {
   const confirmed = window.confirm(`Spielabend ${sessionLabel(state.activeSession)} abschließen?\n\nDanach können Boards, Spielrunden und Spiele nicht mehr geändert werden.`);
   if (!confirmed) return;
 
-  setActiveSession(await api(`/sessions/${state.activeSession.id}/close`, { method: 'POST' }));
+  try {
+    await loadSettings();
+    const barPayload = state.settings.bar?.enabled ? await barCloseConfirmation(state.activeSession.id) : {};
+    if (barPayload === null) return;
+    setActiveSession(await api(`/sessions/${state.activeSession.id}/close`, { method: 'POST', body: JSON.stringify(barPayload) }));
+  } catch (error) { showToast(error.message); return; }
   await loadSessions();
   state.boardSessionsLoaded = false;
   render();
@@ -3619,7 +3634,9 @@ async function shareRankingImage(ranking) {
 }
 
 function renderSettings() {
+  if (state.settingsSubtab === 'bar') { renderBarSettings(); return; }
   app.innerHTML = `
+    ${barSettingsNav('general')}
     <section class="panel">
       <h2>Einstellungen</h2>
       <form class="settings-form" id="settingsForm" style="margin-top: 16px;">
@@ -3657,6 +3674,7 @@ function renderSettings() {
     </section>
   `;
 
+  bindBarSettingsNav();
   document.querySelector('#resetColors').addEventListener('click', () => {
     for (const [key, , value] of DESIGN_COLORS) document.querySelector('#color-' + key).value = value;
   });

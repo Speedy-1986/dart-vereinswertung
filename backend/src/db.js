@@ -212,6 +212,7 @@ async function migrate() {
     await pool.query('ROLLBACK');
     throw error;
   }
+  await require('./bar').migrateBar();
 }
 
 async function withTransaction(callback) {

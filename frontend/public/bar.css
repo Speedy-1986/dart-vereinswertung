@@ -1,0 +1,73 @@
+.tab-button[hidden] { display:none !important; }
+.bar-subnav { display:flex; flex-wrap:wrap; gap:6px; background:var(--club-soft); border:1px solid var(--line); border-radius:8px; padding:5px; }
+.bar-toolbar { display:flex; align-items:end; justify-content:space-between; gap:12px; }
+.bar-toolbar > div { flex:1; min-width:0; }
+.bar-toolbar select, .bar-toolbar input { width:100%; min-width:0; }
+.bar-people { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:10px; }
+.bar-person { color:var(--ink); background:var(--field); border:1px solid var(--line); border-radius:8px; padding:14px; cursor:pointer; display:grid; gap:10px; text-align:left; font:inherit; min-width:0; }
+.bar-person.is-selected { border:2px solid var(--club); background:var(--club-soft); }
+.bar-person strong { font-size:1.05rem; overflow-wrap:anywhere; }
+.bar-person-counts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; color:var(--muted); font-size:.86rem; }
+.bar-person-counts span { display:grid; gap:2px; }
+.bar-person-counts b { color:var(--ink); font-size:1.2rem; }
+.bar-person-bottom { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; border-top:1px solid var(--line); padding-top:9px; }
+.bar-status { font-weight:750; font-size:.85rem; color:var(--muted); }
+.bar-status.paid { color:#207843; }
+.bar-status.written { color:#ad5a12; }
+.bar-account { margin-top:14px; padding:14px; border:1px solid var(--line); border-radius:8px; background:var(--panel); }
+.bar-drinks { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+.bar-drink { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; align-items:center; }
+.bar-drink-add { display:grid; gap:8px; place-content:center; min-height:128px; text-align:center; background:var(--club); color:#fff; font:inherit; font-weight:800; border:1px solid var(--club-dark); border-radius:8px; padding:12px 4px; cursor:pointer; }
+.bar-drink-add strong { font-size:clamp(2rem,4vw,3rem); line-height:1; }
+.bar-drink-add span:last-child { font-size:.86rem; }
+.bar-minus { min-width:40px; padding:8px; }
+.bar-drink > small { grid-column:1/-1; }
+.bar-drink-add:disabled,.bar-minus:disabled { opacity:.45; cursor:default; }
+.bar-totals { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:10px 12px; margin:16px 0; }
+.bar-totals strong { text-align:right; }
+.bar-due { color:var(--club); font-size:1.45rem; }
+.bar-old { grid-column:1/-1; padding:8px; background:var(--club-soft); border-radius:5px; font-size:.86rem; }
+.bar-old div,.bar-close-list div { display:flex; justify-content:space-between; gap:10px; padding:4px; }
+.bar-bottom { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:8px; margin-top:10px; }
+.bar-dialog { width:min(540px,calc(100% - 24px)); max-height:calc(100% - 24px); overflow:auto; border:1px solid var(--line); border-radius:12px; background:var(--panel); color:var(--ink); padding:22px; box-shadow:0 12px 40px #0004; }
+.bar-dialog::backdrop { background:#22172780; }
+.bar-dialog h2 { margin:0 0 16px; }
+.bar-pay-options { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.bar-month-table { min-width:0; width:100%; }
+.bar-month-table th:first-child,.bar-month-table td:first-child { text-align:left; }
+.bar-month-table tbody tr:last-child { font-weight:800; }
+.bar-evening .panel-heading,.bar-account .panel-heading { margin-bottom:12px; }
+@media(max-width:600px) {
+  .bar-toolbar { align-items:stretch; flex-direction:column; }
+  .bar-people { grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+  .bar-person { padding:9px; gap:7px; }
+  .bar-person-counts { font-size:.72rem; }
+  .bar-person strong { font-size:.9rem; }
+  .bar-account { padding:8px; }
+  .bar-drinks { gap:6px; }
+  .bar-drink { grid-template-columns:1fr; }
+  .bar-minus { width:100%; min-height:40px; }
+  .bar-drink-add { min-height:116px; padding:9px 3px; }
+  .bar-subnav .button { padding:8px 10px; font-size:.85rem; }
+  .bar-bottom .button { flex:1; }
+}
+
+.bar-evening .panel-heading,.bar-account .panel-heading { flex-direction:row; align-items:center; flex-wrap:wrap; gap:8px; }
+.bar-bottom .button { white-space:nowrap; }
+@media(max-width:680px) {
+  .bar-active .topbar { flex-direction:row; flex-wrap:wrap; align-items:center; padding:12px; gap:8px; }
+  .bar-active .brand-block { flex-direction:row; align-items:center; gap:10px; }
+  .bar-active .club-logo { width:46px; height:46px; }
+  .bar-active .clubline { font-size:.8rem; margin-bottom:2px; }
+  .bar-active h1 { font-size:clamp(1.15rem,5vw,1.55rem); }
+  .bar-active .version-pill { padding:3px 7px; font-size:.68rem; }
+  .bar-active .tabs { margin:10px 0; }
+  .bar-active .content { gap:10px; }
+  .bar-active .panel { padding:12px; }
+  .bar-active .bar-toolbar { flex-direction:row; align-items:flex-end; gap:6px; }
+  .bar-active .bar-toolbar button { padding:8px; flex-shrink:0; font-size:.8rem; }
+  .bar-active .bar-toolbar .field { font-size:.85rem; }
+  .bar-active .bar-subnav { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
+  .bar-active .bar-subnav .button { font-size:clamp(.65rem,2.4vw,.8rem); padding:7px 3px; white-space:nowrap; min-height:40px; }
+  .bar-active .bar-bottom { gap:6px; }
+}
