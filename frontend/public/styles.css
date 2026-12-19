@@ -2449,9 +2449,24 @@ tbody tr:last-child td {
 .third-place-option input { flex-shrink:0; }
 .third-place-option input { width:20px; height:20px; min-height:0; accent-color:var(--club); }
 
-.tournament-history summary { cursor:pointer; color:var(--muted); flex-wrap:wrap; }
-.tournament-history[open] summary { color:var(--club); background:var(--club-soft); }
+.tournament-history { min-width:0; }
+.tournament-history summary { cursor:pointer; flex-wrap:wrap; list-style:none; }
+.tournament-history summary::-webkit-details-marker { display:none; }
+.tournament-history summary:focus-visible { outline:3px solid var(--gold); outline-offset:-3px; }
+.tournament-history summary > :first-child { margin-right:auto; }
+.history-title { display:block; font-size:1.15rem; color:var(--club-dark); }
+.history-toggle { background:var(--panel); border:1px solid var(--line); padding:10px 14px; border-radius:8px; font-weight:800; }
 .tournament-history:not([open]) .history-close,
 .tournament-history[open] .history-open { display:none; }
-.tournament-history .round-table { table-layout:auto; }
-.tournament-history td { white-space:nowrap; }
+.tournament-history .table-wrap { border:0; border-radius:0; }
+.tournament-history .history-name { text-align:left; font-weight:800; overflow-wrap:anywhere; }
+.tournament-history td:last-child { font-size:.8rem; overflow-wrap:anywhere; }
+.history-win { display:inline-block; vertical-align:middle; width:28px; height:28px; border-radius:50%; background:white; border:2px solid #999; }
+.history-win.won { border:10px solid var(--club); }
+.tournament-history .score-input { display:inline-grid; place-items:center; height:44px; padding:0; background:white; border:1px solid var(--line); border-radius:8px; font-weight:800; }
+
+@media (min-width:600px) {
+  .tournament-history summary { flex-wrap:nowrap; }
+  .tournament-history summary > :nth-child(2) { max-width:30%; text-align:right; }
+  .history-toggle { flex-shrink:0; }
+}
