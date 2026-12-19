@@ -1,0 +1,69 @@
+name: GitHub-Release aus dem Änderungsprotokoll
+on:
+  pull_request_target:
+    types: [closed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.event.pull_request.merged == true || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TARGET: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+    steps:
+      # Kein Checkout und keine Ausführung von Code aus dem Pull Request.
+      - name: Version prüfen und neue Einträge veröffentlichen
+        shell: python
+        run: |
+          import json, os, re, subprocess
+
+          repo = 'repos/' + os.environ['GITHUB_REPOSITORY']
+          target = os.environ['TARGET']
+
+          def api(path, *args):
+              return subprocess.check_output(['gh', 'api', repo + path, *args], text=True)
+
+          def read(path):
+              return api('/contents/' + path + '?ref=' + target, '-H', 'Accept: application/vnd.github.raw+json')
+
+          pattern = r'[0-9]{8}-[0-9]{2}'
+          versions = re.findall(r"^const APP_VERSION = '(" + pattern + r")';", read('frontend/public/app.js'), re.M)
+          if len(versions) != 1:
+              raise SystemExit('APP_VERSION fehlt oder ist nicht eindeutig.')
+          version = versions[0]
+          pages = json.loads(api('/releases?per_page=100', '--paginate', '--slurp'))
+          latest = max((r['tag_name'][1:] for page in pages for r in page
+                        if not r['draft'] and not r['prerelease']
+                        and re.fullmatch('v' + pattern, r['tag_name'])), default='')
+          if version <= latest:
+              print(f'Keine neue Version. Letztes Release ist {latest}.')
+              raise SystemExit(0)
+
+          sections = {}
+          for section in re.split(r'(?m)^## ', read('CHANGELOG.md'))[1:]:
+              heading, _, body = section.partition('\n')
+              key = heading.strip()
+              if re.fullmatch(pattern, key) and latest < key <= version:
+                  if key in sections or not body.strip():
+                      raise SystemExit(f'Eintrag für {key} ist doppelt oder leer.')
+                  sections[key] = body.strip()
+          if version not in sections:
+              raise SystemExit(f'CHANGELOG.md enthält keinen Eintrag für {version}.')
+          notes = '\n\n'.join(f'## {key}\n\n{sections[key]}' for key in sorted(sections, reverse=True))
+          tag = 'v' + version
+          for ref in json.loads(api('/git/matching-refs/tags/' + tag)):
+              if ref['ref'] == 'refs/tags/' + tag and ref['object']['sha'] != target:
+                  raise SystemExit(f'{tag} existiert bereits. Ziel vor der Veröffentlichung prüfen.')
+          result = api('/releases', '--method', 'POST', '-f', 'tag_name=' + tag,
+                       '-f', 'target_commitish=' + target, '-f', 'name=' + version,
+                       '-f', 'body=' + notes)
+          print(json.loads(result)['html_url'])

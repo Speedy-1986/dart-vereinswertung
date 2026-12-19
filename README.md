@@ -110,3 +110,16 @@ Die KO-Teilnehmerzahl beträgt 2, 4, 8 usw.; jede Gruppe stellt gleich viele Tei
 Gruppen werden der Reihe nach den vorhandenen Boards zugeordnet (bei mehr Gruppen als Boards werden Boards wiederverwendet). Einzelne noch nicht gestartete Spiele können verschoben werden. Im Board werden die offenen Spiele angeboten; vor Spielbeginn den Gewinner des Ausbullens auswählen. Der Anwurf wechselt anschließend je Leg. Abgeschlossene Legs wie gewohnt ins Board übernehmen; dadurch aktualisiert sich der Turnierplan. Parallel gestartete Spiele dürfen weder Board noch Teilnehmer teilen. Auf anderen Tablets den Spielplan mit „Spielplan aktualisieren“ nachladen.
 
 Die Daten liegen in `tournaments` und sind Bestandteil der Datenbanksicherung. Der öffentliche Quellcode enthält keine Turnierdaten.
+
+### Automatische GitHub-Releases
+
+Nach dem Merge eines Pull Requests in `main` prüft GitHub Actions die
+`APP_VERSION` in `frontend/public/app.js`. Für eine neue Version muss in
+`CHANGELOG.md` ein Abschnitt mit der Überschrift `## JJJJMMTT-NN` stehen.
+Die Beschreibung enthält alle Einträge seit dem höchsten regulären Release
+bis einschließlich dieser Version. Entwürfe und Vorabversionen zählen nicht.
+
+Bei unveränderter Version entfällt das Release. Fehlt der aktuelle Eintrag,
+schlägt der Lauf fehl. Nach einer Korrektur lässt sich der Workflow unter
+„Actions“ auf `main` auch manuell starten. Direkte Pushes lösen ihn nicht aus.
+Die Veröffentlichung ändert weder den Docker-Dienst noch die Live-Daten.
