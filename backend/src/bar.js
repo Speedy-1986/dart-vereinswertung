@@ -341,25 +341,26 @@ async function closeBarSession(sessionId, payload = {}) {
   });
 }
 
-async function monthlyBar(month) {
+async function monthlyBar(month, testMode = false) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month || '')) fail('Bitte einen gültigen Monat auswählen.');
   return withTransaction(async client => {
     await lockBar(client);
     if (!(await settings(client)).enabled) fail('Thekenverwaltung ist deaktiviert.',403);
+    if (testMode && !(await developmentMode(client))) fail('Testdaten sind nur in der Entwicklungsphase verfügbar.',403);
     const drinks = (await client.query(`
       SELECT d.drink, COUNT(*)::int count, SUM(d.price_cents)::int AS "valueCents"
       FROM bar_drinks d JOIN bar_accounts a ON a.id=d.account_id JOIN sessions s ON s.id=a.session_id
-      WHERE d.voided_at IS NULL AND s.game_type<>'Test' AND s.played_on >= ($1||'-01')::date AND s.played_on < ($1||'-01')::date + INTERVAL '1 month'
-      GROUP BY d.drink`,[month])).rows;
-    const accounts = (await client.query(accountQuery + " WHERE s.game_type<>'Test' AND to_char(s.played_on,'YYYY-MM')=$1",[month])).rows;
+      WHERE d.voided_at IS NULL AND (s.game_type='Test')=$2 AND s.played_on >= ($1||'-01')::date AND s.played_on < ($1||'-01')::date + INTERVAL '1 month'
+      GROUP BY d.drink`,[month,testMode])).rows;
+    const accounts = (await client.query(accountQuery + " WHERE (s.game_type='Test')=$2 AND to_char(s.played_on,'YYYY-MM')=$1",[month,testMode])).rows;
     const valueCents = drinks.reduce((n,d)=>n+d.valueCents,0);
     const paidCents = accounts.reduce((n,a)=>n+Math.min(a.totalCents,Math.max(0,a.allocatedCents)),0);
     const { receipts, oldPayments } = (await client.query(`
-      SELECT (SELECT COALESCE(SUM(amount_cents),0)::int FROM bar_payments bp JOIN bar_accounts ba ON ba.id=bp.account_id JOIN sessions bs ON bs.id=ba.session_id WHERE bs.game_type<>'Test' AND to_char(paid_at AT TIME ZONE 'Europe/Berlin','YYYY-MM')=$1) receipts,
+      SELECT (SELECT COALESCE(SUM(amount_cents),0)::int FROM bar_payments bp JOIN bar_accounts ba ON ba.id=bp.account_id JOIN sessions bs ON bs.id=ba.session_id WHERE (bs.game_type='Test')=$2 AND to_char(paid_at AT TIME ZONE 'Europe/Berlin','YYYY-MM')=$1) receipts,
         (SELECT COALESCE(SUM(al.cash_cents),0)::int FROM bar_allocations al JOIN bar_payments p ON p.id=al.payment_id
          JOIN bar_accounts a ON a.id=al.account_id JOIN sessions s ON s.id=a.session_id
-         WHERE s.game_type<>'Test' AND to_char(p.paid_at AT TIME ZONE 'Europe/Berlin','YYYY-MM')=$1 AND to_char(s.played_on,'YYYY-MM')<$1) AS "oldPayments"`,[month])).rows[0];
-    return { month, drinks, count:drinks.reduce((n,d)=>n+d.count,0), valueCents, paidCents, openCents:valueCents-paidCents, oldPaymentsCents:oldPayments, receiptsCents:receipts };
+         WHERE (s.game_type='Test')=$2 AND to_char(p.paid_at AT TIME ZONE 'Europe/Berlin','YYYY-MM')=$1 AND to_char(s.played_on,'YYYY-MM')<$1) AS "oldPayments"`,[month,testMode])).rows[0];
+    return { month, test: testMode, drinks, count:drinks.reduce((n,d)=>n+d.count,0), valueCents, paidCents, openCents:valueCents-paidCents, oldPaymentsCents:oldPayments, receiptsCents:receipts };
   });
 }
 

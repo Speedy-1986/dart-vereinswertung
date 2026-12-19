@@ -6,6 +6,11 @@ Vereinsdaten eintragen. GitHub Actions übernimmt nach einem Merge in main
 alle Einträge nach der höchsten bereits veröffentlichten regulären Release-Version bis zur aktuellen
 Version. Ein Tag allein gilt nicht als veröffentlichtes Release.
 
+## 20261220-01
+
+- In der Abrechnung steht der Eingabebereich oberhalb der Teilnehmerliste und erhält beim Auswählen und Korrigieren den Fokus.
+- In der Entwicklungsphase können Testabende separat in der Monatsabrechnung ausgewertet werden. Testforderungen und reale Abrechnungen bleiben getrennt.
+
 ## 20261219-02
 
 - Quickmenü ohne Statusbeschriftungen. Abgeschlossene Teilnehmer sind im Quickmenü ausgegraut und stehen sowohl dort als auch in der Abrechnungsübersicht unter den offenen Teilnehmern.

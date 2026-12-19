@@ -87,8 +87,14 @@ async function main() {
   const test=await session('2026-12-11','Test');
   await action(test,'add',{drink:'beer'});
   assert.equal((await bar.monthlyBar('2026-12')).valueCents,350);
+  const testMonth=await bar.monthlyBar('2026-12',true);
+  assert.equal(testMonth.test,true);
+  assert.equal(testMonth.valueCents,200);
+  assert.equal(testMonth.openCents,200);
+  assert.equal(testMonth.receiptsCents,0);
   await pool.query("UPDATE app_settings SET value='false' WHERE key='developmentMode'");
   await assert.rejects(bar.getBar(test),/nicht gefunden/);
+  await assert.rejects(bar.monthlyBar('2026-12',true),/Entwicklungsphase/);
   await pool.query("UPDATE app_settings SET value='true' WHERE key='developmentMode'");
   await bar.updateBarSettings({...config,enabled:false});
   await bar.closeBarSession(test);
