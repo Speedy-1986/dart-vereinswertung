@@ -20,6 +20,7 @@
 *.tar.gz
 
 # Credentials and local tooling
+/AGENTS.md
 *.pem
 *.key
 /.aws/
