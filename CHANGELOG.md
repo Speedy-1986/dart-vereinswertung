@@ -2,8 +2,8 @@
 
 Für jede neue APP_VERSION einen Abschnitt `## JJJJMMTT-NN` mit einer kurzen,
 verständlichen Beschreibung ergänzen. Keine PINs oder installationsbezogenen
-Vereinsdaten eintragen. Der GitHub-Starter übernimmt alle Einträge nach der
-höchsten bereits veröffentlichten regulären Release-Version bis zur aktuellen
+Vereinsdaten eintragen. GitHub Actions übernimmt nach einem Merge in main
+alle Einträge nach der höchsten bereits veröffentlichten regulären Release-Version bis zur aktuellen
 Version. Ein Tag allein gilt nicht als veröffentlichtes Release.
 
 ## 20261214-15
