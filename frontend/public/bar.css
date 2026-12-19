@@ -79,3 +79,6 @@
 @media(min-width:681px) {
   .bar-guest-footer { justify-self:end; }
 }
+
+/* Abgeschlossene Teilnehmer bleiben einsehbar, stehen jedoch am Listenende. */
+.bar-person.is-closed, .bar-account.is-closed { opacity:.48; filter:grayscale(1); }

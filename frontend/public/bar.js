@@ -158,13 +158,17 @@ function renderBar() {
     else if(!barState.loading&&!barState.error&&barState.sessionId)loadBarData();
   }
 }
+function barSortedAccounts(accounts) {
+  return [...accounts].sort((a,b)=>Number(a.status!=='open')-Number(b.status!=='open'));
+}
 function barEveningHtml(data) {
   const selected=data.accounts.find(a=>a.key===barState.selected);
   const billing=barState.view==='billing';
-  const cards=data.accounts.map(account=>'<button type="button" data-bar-account="'+escapeHtml(account.key)+'" class="bar-person '+(selected?.key===account.key?'is-selected':'')+'">'+
+  const accounts=barSortedAccounts(data.accounts);
+  const cards=accounts.map(account=>'<button type="button" data-bar-account="'+escapeHtml(account.key)+'" class="bar-person '+(selected?.key===account.key?'is-selected ':'')+(!billing&&account.status!=='open'?'is-closed':'')+'">'+
     '<strong>'+escapeHtml(account.name)+(account.guest?' <small class="compact-meta">Gast</small>':'')+'</strong>'+
     '<span class="bar-person-counts">'+BAR_DRINKS.map(([key,label])=>'<span>'+label+' <b>'+barCount(account,key)+'</b></span>').join('')+'</span>'+
-    '<span class="bar-person-bottom">'+(billing?'<b>'+barMoney(account.totalCents)+'</b>':'')+barStatus(account)+'</span></button>').join('');
+    (billing?'<span class="bar-person-bottom"><b>'+barMoney(account.totalCents)+'</b>'+barStatus(account)+'</span>':'')+'</button>').join('');
   const showList=billing||!selected;
   return '<section class="panel bar-evening">'+(billing?'<div class="panel-heading"><h2>Abrechnung</h2></div>':'')+
     (showList?'<div class="bar-people">'+(cards||'<span class="compact-meta">Keine Teilnehmer ausgewählt.</span>')+'</div>':'')+
@@ -182,7 +186,7 @@ function barAccountHtml(account,billing,session) {
       '<button class="button secondary bar-minus" data-bar-remove="'+key+'" type="button" aria-label="'+label+' entfernen" '+(!editable||!count?'disabled':'')+'>−1</button>'+
       (billing?'<small class="compact-meta">'+escapeHtml(prices||'—')+'</small>':'')+'</div>';
   }).join('');
-  return '<div class="bar-account"><div class="panel-heading"><h3>'+escapeHtml(account.name)+'</h3>'+barStatus(account)+'</div><div class="bar-drinks">'+rows+'</div>'+
+  return '<div class="bar-account '+(!billing&&account.status!=='open'?'is-closed':'')+'"><div class="panel-heading"><h3>'+escapeHtml(account.name)+'</h3>'+(billing?barStatus(account):'')+'</div><div class="bar-drinks">'+rows+'</div>'+
     (billing?'<div class="bar-totals"><span>Betrag des Abends</span><strong>'+barMoney(account.totalCents)+'</strong>'+
     '<span>Bereits verrechnet</span><strong>'+barMoney(account.allocatedCents)+'</strong><span>Offener Betrag des Abends</span><strong>'+barMoney(account.balanceCents)+'</strong>'+
     '<span>Altbeträge / Guthaben</span><strong>'+barMoney(account.previousCents)+'</strong>'+
@@ -191,7 +195,7 @@ function barAccountHtml(account,billing,session) {
     (account.creditCents?'<span>Guthaben</span><strong>'+barMoney(account.creditCents)+'</strong>':'')+'</div>':'')+
     (billing&&editable?'<div class="bar-bottom"><button type="button" class="button" id="barPay">Bezahlen</button>'+
       (!account.guest?'<button type="button" class="button secondary" id="barWrite">Anschreiben</button>':'<small class="compact-meta">Gäste müssen am selben Abend bezahlen.</small>')+'</div>':'')+
-    ((account.status!=='open'||(session.closedAt&&account.id&&!account.correctionOpen))&&state.settings.developmentMode?'<button class="button warning" type="button" id="barUnlock">Abrechnung aufschließen</button>':'')+'</div>';
+    (billing&&(account.status!=='open'||(session.closedAt&&account.id&&!account.correctionOpen))&&state.settings.developmentMode?'<button class="button warning" type="button" id="barUnlock">Abrechnung aufschließen</button>':'')+'</div>';
 }
 function barRequestId() {
   return globalThis.crypto?.randomUUID?.() || ('bar-'+Date.now()+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2));

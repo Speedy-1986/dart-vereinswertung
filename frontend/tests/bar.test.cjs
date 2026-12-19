@@ -40,3 +40,20 @@ test('quick menu omits euro amounts, billing retains them',()=>{
   assert.doesNotMatch(quick,/€|Betrag des Abends/);
   assert.match(billing,/€|Betrag des Abends/);
 });
+
+test('quick menu moves closed accounts below open accounts without status text',()=>{
+  const closed={key:'g:1',name:'Gast',status:'paid',guest:true,drinks:[],totalCents:100};
+  const open={key:'m:1',name:'Anna',status:'open',guest:false,drinks:[],totalCents:0};
+  assert.deepEqual(Array.from(ctx.barSortedAccounts([closed,open]),a=>a.key),['m:1','g:1']);
+  ctx.state={settings:{bar:{guests:false,prices:{beer:150,cola:100,water:50}},developmentMode:false}};
+  const html=ctx.barEveningHtml({accounts:[closed,open],session:{closedAt:null}});
+  assert.ok(html.indexOf('Anna')<html.indexOf('Gast'));
+  assert.match(html,/is-closed/);
+  assert.doesNotMatch(html,/Offen|Bezahlt|Angeschrieben|€/);
+  vm.runInContext("barState.view='billing'",ctx);
+  const billing=ctx.barEveningHtml({accounts:[closed,open],session:{closedAt:null}});
+  assert.ok(billing.indexOf('Anna')<billing.indexOf('Gast'));
+  assert.match(billing,/Bezahlt/);
+  assert.match(billing,/€/);
+  vm.runInContext("barState.view='quick'",ctx);
+});
