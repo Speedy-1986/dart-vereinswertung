@@ -90,7 +90,10 @@ test('tournament day results place specials after group results',()=>{
 test('started KO blocks selection and manual corrections for completed group matches',()=>{
  const {c,session}=context();session.id=1;const m=session.tournament.matches[0];m.status='done';m.wins=[2,0];session.tournament.matches.find(x=>x.phase==='ko').status='active';
  assert.equal(c.selectTournamentBoardMatch(m.boardId,m.id,()=>true),false);assert.equal(c.tournamentCorrectionLocked(m),true);
- assert.ok(!c.tournamentBoardCards({id:m.boardId}).includes(`data-t-select="${m.id}"`));
+ session.boards=[{id:m.boardId,scores:[],specialEvents:[]}];
+ const html=c.tournamentBoardCards(session.boards[0]);
+ assert.ok(!html.includes(`data-t-select="${m.id}"`));
+ assert.match(html,/Schreibgeschützt/);
 });
 test('shared action switches from Scoring to Speichern on edits and disables finished scoring',()=>{
  const {c,session}=context();session.id=1;const m=session.tournament.matches[0];m.status='done';session.boards=[{id:m.boardId,scores:[]}];const button={};c.document={querySelector:()=>button};

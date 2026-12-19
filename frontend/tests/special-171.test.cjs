@@ -10,7 +10,7 @@ for (const name of ['escapeHtml', 'parseDecimal', 'roundLegAverage', 'formatLegA
   'isOneSeventyOneVisit', 'isChipsVisit', 'canOpenWith', 'canFinishWith',
   'currentScoringPlayer', 'evaluateScoringVisit', 'applyVisit', 'applyScoringToBoardDraft',
   'isSpecialEventValidForRound', 'sanitizeSpecialEventsForRound', 'flattenSpecialEvents',
-  'chipsRankingRows', 'renderChipsRanking', 'renderSpecialEvents', 'rankingSpecialLines',
+  'chipsRankingRows', 'renderChipsRanking', 'specialEventContext', 'renderSpecialEvents', 'rankingSpecialLines',
   'renderPlayerSpecialEventList', 'renderSpecialEventButtons', 'launchOneEightyConfetti']) {
   const start = source.indexOf(`function ${name}(`);
   assert.ok(start >= 0, name);
