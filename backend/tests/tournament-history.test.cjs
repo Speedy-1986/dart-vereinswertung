@@ -26,7 +26,7 @@ for (const phase of ['group','ko']) {
     const {ctx,board,session}=fixture(phase,closed,!closed);
     const before=structuredClone(session);
     const html=ctx.tournamentBoardCards(board);
-    for(const text of ['<details','<summary','Schreibgeschützt','Details schließen','Ausbullen: Ben','65,3','48,2','HF 120','>23<','>24<','✓']) assert.ok(html.includes(text),text);
+    for(const text of ['<details','<summary','Schreibgeschützt','Details schließen','Ausbullen: Ben','65,3','48,2','HF 120','>23<','>24<','round-card-header','history-win won','history-win"','class="score-input"','darts-group','average-group']) assert.ok(html.includes(text),text);
     assert.doesNotMatch(html,/<input|<button|<form|data-t-select/);
     assert.deepEqual(session,before);
   });

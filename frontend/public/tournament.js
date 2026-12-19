@@ -136,12 +136,19 @@ function tournamentBoardCards(board) {
  const active=matches.find(m=>m.status==='active'),groupsOpen=t?.matches.some(m=>m.phase==='group'&&m.status!=='done');
  const next=matches.find(m=>m.status!=='done'&&m.players.every(Boolean)&&!(m.phase==='ko'&&groupsOpen));
  if(!matches.length)return '<p>Aktuell keine Spiele zugewiesen.</p>';
- return `<p class="compact-meta">Eine Spielzeile antippen, anschließend den Gewinner des Ausbullens angeben.</p><div class="tournament-matches">${matches.map(m=>{
+ const hint=state.activeSession.closed||matches.every(m=>m.status==='done')?'':'<p class="compact-meta">Eine Spielzeile antippen, anschließend den Gewinner des Ausbullens angeben.</p>';
+ return `${hint}<div class="tournament-matches">${matches.map(m=>{
   const chosen=selected?.matchId===m.id,done=m.status==='done',ready=m.players.every(Boolean)&&!(m.phase==='ko'&&groupsOpen),otherActive=active&&active.id!==m.id;
   const info=`<span class="match-info"><strong>${m.phase==='group'?`Gruppe ${m.group+1} · `:''}${tournamentMatchLabel(m)}</strong> · ${done?'Beendet':m.status==='active'?'Läuft':m===next?'Nächstes Spiel':'Geplant'}${!state.activeSession.closed&&tournamentCorrectionLocked(m)?'<small class="compact-meta"> · Korrektur gesperrt: Folgespiel gestartet</small>':''}<span style="display:block">${m.players.map((id,j)=>escapeHtml(id?tournamentName(id):tournamentSource(m.sources[j]))).join(' – ')}</span><small>${m.wins.join(':')} · Best of ${m.legsToWin*2-1} Legs</small></span>`;
   if(done&&(state.activeSession.closed||tournamentCorrectionLocked(m))){
-   return `<details class="tournament-history">
-    <summary class="tournament-match">${info}<strong>Schreibgeschützt · <span class="history-open">Details anzeigen</span><span class="history-close">Details schließen</span></strong></summary>
+   return `<details class="round-card tournament-history">
+    <summary class="round-card-header">
+     <span><strong class="history-title">${m.phase==='group'?`Gruppe ${m.group+1} · `:''}${tournamentMatchLabel(m)} · ${m.wins.join(':')}</strong>
+      <span class="compact-meta">${m.players.map(id=>escapeHtml(tournamentName(id))).join(' – ')} · Best of ${m.legsToWin*2-1} Legs${m.bullWinner?` · Ausbullen: ${escapeHtml(tournamentName(m.bullWinner))}`:''}</span>
+     </span>
+     <span class="compact-meta">Beendet · Schreibgeschützt${state.activeSession.closed?'':' · Folgespiel gestartet'}</span>
+     <span class="history-toggle"><span class="history-open">Details anzeigen</span><span class="history-close">Details schließen</span></span>
+    </summary>
     ${tournamentManualTable(m,true)}
    </details>`;
   }
@@ -303,25 +310,21 @@ function tournamentManualDraft(m, readOnly=false) {
 }
 function tournamentManualTable(m,readOnly=false) {
  const draft=tournamentManualDraft(m,readOnly),n=draft.legs.length;
+ const tableHead=`<table class="round-table" data-leg-count="${n}" style="min-width:${330+n*240}px"><colgroup><col class="t-manual-name">${Array.from({length:n*3},()=>'<col>').join('')}<col class="t-manual-special"></colgroup><thead><tr><th rowspan="2">${participantLabel()}</th><th class="score-group" colspan="${n}">Gewonnen</th><th class="score-group darts-group" colspan="${n}">Darts</th><th class="score-group average-group" colspan="${n}">Average</th><th rowspan="2">Sonder-<br>wertungen</th></tr><tr>${[0,1,2].map(()=>Array.from({length:n},(_,i)=>`<th>${i+1}. Leg</th>`).join('')).join('')}</tr></thead>`;
  if(readOnly){
   const events=id=>draft.specialEvents.filter(e=>e.memberId===id).map(e=>{
    const name=e.eventType==='HIGH_FINISH'?`HF ${e.value}`:e.eventType==='CHIPS'?'Chips':e.eventType;
    return `<div>${e.gameIndex+1}. Leg · ${escapeHtml(name)}</div>`;
   }).join('')||'–';
   return `<div class="tournament-manual">
-   ${m.bullWinner?`<p>Ausbullen: ${escapeHtml(tournamentName(m.bullWinner))}</p>`:''}
-   <div class="table-wrap" tabindex="0"><table class="round-table" data-leg-count="${n}">
-   <thead><tr><th rowspan="2">${participantLabel()}</th>
-   ${['Gewonnen','Darts','Average'].map(name=>`<th colspan="${n}" class="score-group">${name}</th>`).join('')}
-   <th rowspan="2">Sonder-<br>wertungen</th></tr>
-   <tr>${[1,2,3].map(()=>draft.legs.map((_,i)=>`<th>${i+1}. Leg</th>`).join('')).join('')}</tr></thead>
-   <tbody>${m.players.map((id,p)=>`<tr><th>${escapeHtml(tournamentName(id))}</th>
-    ${draft.legs.map(leg=>`<td>${leg[p].won?'<strong aria-label="Gewonnen">✓</strong>':'–'}</td>`).join('')}
-    ${draft.legs.map(leg=>`<td>${escapeHtml(leg[p].darts||'–')}</td>`).join('')}
-    ${draft.legs.map(leg=>`<td>${leg[p].average===''?'–':Number(leg[p].average).toFixed(1).replace('.',',')}</td>`).join('')}
+   <div class="table-wrap" tabindex="0">${tableHead}
+   <tbody>${m.players.map((id,p)=>`<tr><td class="history-name">${escapeHtml(tournamentName(id))}</td>
+    ${draft.legs.map(leg=>`<td class="win-column"><span role="img" aria-label="${leg[p].won?'Gewonnen':'Kein Sieg'}" class="history-win${leg[p].won?' won':''}"></span></td>`).join('')}
+    ${draft.legs.map(leg=>`<td class="darts-column"><span class="score-input">${escapeHtml(leg[p].darts||'')}</span></td>`).join('')}
+    ${draft.legs.map(leg=>`<td class="average-column"><span class="score-input">${leg[p].average===''?'':Number(leg[p].average).toFixed(1).replace('.',',')}</span></td>`).join('')}
     <td>${events(id)}</td></tr>`).join('')}</tbody></table></div></div>`;
  }
- return `<form class="tournament-manual" data-t-manual="${m.id}"><div class="table-wrap" data-scrollable-table><table class="round-table" data-leg-count="${n}" style="min-width:${330+n*240}px"><colgroup><col class="t-manual-name">${Array.from({length:n*3},()=>'<col>').join('')}<col class="t-manual-special"></colgroup><thead><tr><th rowspan="2">${participantLabel()}</th><th class="score-group" colspan="${n}">Gewonnen</th><th class="score-group darts-group" colspan="${n}">Darts</th><th class="score-group average-group" colspan="${n}">Average</th><th rowspan="2">Sonder-<br>wertungen</th></tr><tr>${[0,1,2].map(()=>Array.from({length:n},(_,i)=>`<th>${i+1}. Leg</th>`).join('')).join('')}</tr></thead><tbody>${m.players.map((id,p)=>`<tr><th>${escapeHtml(tournamentName(id))}</th>${['won','darts','average'].map(field=>draft.legs.map((leg,i)=>`<td class="${field==='won'?'win-column':field==='darts'?'darts-column':'average-column'}"><input class="${field==='won'?'':'score-input'}" data-t-manual-field="${field}" data-leg="${i}" data-player="${p}" aria-label="${escapeHtml(tournamentName(id))}, ${i+1}. Leg, ${field==='won'?'Gewonnen':field==='darts'?'Darts':'Average'}" ${field==='won'?`type="checkbox" ${leg[p].won?'checked':''}`:`type="number" min="${field==='darts'?1:0}" ${field==='darts'?'step="1"':'max="180" step="0.1"'} inputmode="decimal" value="${escapeHtml(leg[p][field])}"`}></td>`).join('')).join('')}<td data-t-special-cell="${p}">${tournamentManualSpecialMenu(m,p)}</td></tr>`).join('')}</tbody></table></div><small class="compact-meta">Nur gespielte Legs ausfüllen. Den Sieger eines Legs kannst du durch erneutes Antippen wieder entfernen.</small></form>`;
+ return `<form class="tournament-manual" data-t-manual="${m.id}"><div class="table-wrap" data-scrollable-table>${tableHead}<tbody>${m.players.map((id,p)=>`<tr><th>${escapeHtml(tournamentName(id))}</th>${['won','darts','average'].map(field=>draft.legs.map((leg,i)=>`<td class="${field==='won'?'win-column':field==='darts'?'darts-column':'average-column'}"><input class="${field==='won'?'':'score-input'}" data-t-manual-field="${field}" data-leg="${i}" data-player="${p}" aria-label="${escapeHtml(tournamentName(id))}, ${i+1}. Leg, ${field==='won'?'Gewonnen':field==='darts'?'Darts':'Average'}" ${field==='won'?`type="checkbox" ${leg[p].won?'checked':''}`:`type="number" min="${field==='darts'?1:0}" ${field==='darts'?'step="1"':'max="180" step="0.1"'} inputmode="decimal" value="${escapeHtml(leg[p][field])}"`}></td>`).join('')).join('')}<td data-t-special-cell="${p}">${tournamentManualSpecialMenu(m,p)}</td></tr>`).join('')}</tbody></table></div><small class="compact-meta">Nur gespielte Legs ausfüllen. Den Sieger eines Legs kannst du durch erneutes Antippen wieder entfernen.</small></form>`;
 }
 function validateTournamentManual(m,legs) {
  const wins=[0,0];let gap=false,ended=false;
