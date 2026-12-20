@@ -212,6 +212,27 @@ async function main() {
   assert.equal((await get(creditEvening,key)).status,'paid');
   assert.equal((await get(creditEvening,key)).creditCents,50);
   assert.equal((await bar.monthlyBar('2026-12')).creditCents,50);
+  // Empty regular evenings may be deleted after all drinks and erroneous
+  // payments have been voided. A genuine remaining credit is still protected.
+  const realBeforeEmptyDeletion=await bar.monthlyBar('2026-12');
+  const emptyAccount=(await get(difference,key)).id;
+  await pool.query('UPDATE sessions SET closed_at=NULL WHERE id=$1',[difference]);
+  await bar.deleteBarSafeSession(difference);
+  assert.equal((await pool.query('SELECT count(*)::int n FROM sessions WHERE id=$1',[difference])).rows[0].n,0);
+  for(const [table,column] of [['bar_accounts','id'],['bar_drinks','account_id'],['bar_payments','account_id'],['bar_allocations','account_id'],['bar_actions','account_id']]) {
+    assert.equal((await pool.query('SELECT count(*)::int n FROM '+table+' WHERE '+column+'=$1',[emptyAccount])).rows[0].n,0,table);
+  }
+  assert.deepEqual(await bar.monthlyBar('2026-12'),realBeforeEmptyDeletion);
+  await pool.query('UPDATE sessions SET closed_at=NULL WHERE id=$1',[creditEvening]);
+  await assert.rejects(bar.deleteBarSafeSession(creditEvening),/wirksame reguläre Getränkeabrechnungen oder Zahlungen/);
+  const zero=await session('2027-03-03');
+  await pool.query('INSERT INTO session_players(session_id,member_id) VALUES($1,$2)',[zero,member2]);
+  const member3=(await pool.query("INSERT INTO members(name) VALUES('Clara') RETURNING id")).rows[0].id;
+  await pool.query('INSERT INTO session_players(session_id,member_id) VALUES($1,$2)',[zero,member3]);
+  await action(zero,'pay',{expectedDue:0,givenCents:0},'m:'+member3);
+  assert.equal((await get(zero,'m:'+member3)).totalCents,0);
+  await bar.deleteBarSafeSession(zero);
+  console.log('PASS: vollständig stornierter regulärer Abend und Nullzahlung löschbar, echtes Guthaben und Getränke geschützt.');
   console.log('PASS: zweiter Zahlungsvorgang nur Differenzbetrag, Fehlzahlungen storniert, Null- und Guthabensaldo beim Abendabschluss korrekt.');
   console.log('PASS: Testabend-Löschung in beiden Reihenfolgen, verbundene Zahlungen, alte Forderungen und reguläre Daten geschützt.');
   console.log('PASS: prices, last booking removal, duplicate requests, stale revisions, full payments, guest restrictions, credit, month, closing, disabled state, audit and isolation of Test evenings.');
