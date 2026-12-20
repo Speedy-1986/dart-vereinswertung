@@ -1,4 +1,4 @@
-const APP_VERSION = '20261220-06';
+const APP_VERSION = '20261220-07';
 const DESIGN_COLORS = [["bg", "Seitenhintergrund", "#f7f4f8"], ["panel", "Kacheln", "#fffdfc"], ["ink", "Haupttext", "#211628"], ["muted", "Dezenter Text", "#706476"], ["line", "Rahmen", "#ded3e2"], ["field", "Eingabefelder", "#ffffff"], ["club", "Hauptfarbe", "#5b2866"], ["club-dark", "Dunkle Hauptfarbe", "#35113d"], ["club-soft", "Helle Hauptfarbe", "#f1e9f4"], ["gold", "Gold / Hervorhebung", "#c49a38"], ["red", "Rot / Fehler", "#a33a32"], ["blue", "Blau", "#315f87"], ["header-text", "Kopfbereich", "#fffdf7"]];
 function designColor(key) {
   const fallback = DESIGN_COLORS.find(c => c[0] === key)[2];
@@ -3503,6 +3503,23 @@ function loadCanvasImage(src) {
   });
 }
 
+function drawExportHeader(context, width, logo) {
+  context.fillStyle = designColor('club-dark');
+  context.fillRect(0, 0, width, 54);
+
+  if (logo) {
+    const logoScale = Math.min(100 / (logo.naturalWidth || 44), 42 / (logo.naturalHeight || 34));
+    const logoWidth = (logo.naturalWidth || 44) * logoScale, logoHeight = (logo.naturalHeight || 34) * logoScale;
+    context.drawImage(logo, width - 80 - logoWidth / 2, 27 - logoHeight / 2, logoWidth, logoHeight);
+  }
+
+  context.fillStyle = designColor('header-text');
+  context.font = '900 24px Inter, system-ui, sans-serif';
+  context.fillText(state.settings.departmentName || 'Abteilung Darts', 36, 25, width - 150);
+  context.font = '800 14px Inter, system-ui, sans-serif';
+  context.fillText(state.settings.clubName || 'Mein Verein', 38, 44, width - 150);
+}
+
 async function shareRankingImage(ranking) {
   try {
     if (ranking.tournamentSession?.tournament) return await shareTournamentResults(ranking);
@@ -3531,20 +3548,7 @@ async function shareRankingImage(ranking) {
 
     context.fillStyle = '#fbf9f1';
     context.fillRect(0, 0, width, height);
-    context.fillStyle = designColor('club-dark');
-    context.fillRect(0, 0, width, 54);
-
-    if (logo) {
-      const logoScale = Math.min(100 / (logo.naturalWidth || 44), 42 / (logo.naturalHeight || 34));
-      const logoWidth = (logo.naturalWidth || 44) * logoScale, logoHeight = (logo.naturalHeight || 34) * logoScale;
-      context.drawImage(logo, width - 80 - logoWidth / 2, 27 - logoHeight / 2, logoWidth, logoHeight);
-    }
-
-    context.fillStyle = designColor('header-text');
-    context.font = '900 24px Inter, system-ui, sans-serif';
-    context.fillText(state.settings.departmentName || 'Abteilung Darts', 36, 25, width - 150);
-    context.font = '800 14px Inter, system-ui, sans-serif';
-    context.fillText(state.settings.clubName || 'Mein Verein', 38, 44, width - 150);
+    drawExportHeader(context, width, logo);
 
     context.fillStyle = designColor('club');
     context.font = '900 34px Inter, system-ui, sans-serif';

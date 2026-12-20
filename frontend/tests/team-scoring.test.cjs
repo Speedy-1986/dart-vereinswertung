@@ -29,7 +29,7 @@ function harness() {
     'averageFromLegParts', 'dartKindLabel', 'visitDartDetails', 'renderChalkboard', 'renderThrowInput', 'modifierButtonLabel',
     'checkoutSuggestionsForCurrentVisit', 'dartsLeftForCheckout', 'checkoutRoutes', 'checkoutSegmentList', 'renderCheckoutSuggestions',
     'persistScoringState', 'restoreScoringState', 'clearScoringState', 'emptyGameStats', 'canvasTextLines', 'wrapCanvasText',
-    'clubLogoUrl', 'shareRankingImage', 'sortedRankingRows', 'deNumber', 'renderRankingTable']) {
+    'clubLogoUrl', 'drawExportHeader', 'shareRankingImage', 'sortedRankingRows', 'deNumber', 'renderRankingTable']) {
     const start = source.search(new RegExp(`(?:async )?function ${name}\\(`));
     assert.ok(start >= 0, name);
     vm.runInContext(source.slice(start, source.indexOf('\n}', start) + 2), context);
