@@ -473,6 +473,31 @@ async function deleteTestBarHistory(client, sessionId, accounts) {
   }
 }
 
+// A regular evening is safe to remove when its bar history has no
+// effective consumption, cash movements or credit allocations.
+async function deleteEmptyBarHistory(client, sessionId, accounts) {
+  const { active }=(await client.query(`
+    SELECT EXISTS (
+      SELECT 1 FROM bar_drinks WHERE account_id=ANY($1::int[]) AND voided_at IS NULL
+      UNION ALL
+      SELECT 1 FROM bar_payments p WHERE p.voided_at IS NULL AND (
+        (p.account_id=ANY($1::int[]) AND p.amount_cents<>0)
+        OR EXISTS (
+          SELECT 1 FROM bar_allocations al WHERE al.payment_id=p.id AND al.amount_cents<>0
+          AND (al.account_id=ANY($1::int[]) OR p.account_id=ANY($1::int[]))
+        )
+      )
+    ) AS active`,[accounts])).rows[0];
+  if (active) fail('Der Abend enthält noch wirksame reguläre Getränkeabrechnungen oder Zahlungen und kann nicht gelöscht werden.',409);
+  await client.query(`
+    DELETE FROM bar_allocations WHERE account_id=ANY($1::int[])
+    OR payment_id IN (SELECT id FROM bar_payments WHERE account_id=ANY($1::int[]))`,[accounts]);
+  await client.query('DELETE FROM bar_payments WHERE account_id=ANY($1::int[])',[accounts]);
+  await client.query('DELETE FROM bar_actions WHERE session_id=$1 OR account_id=ANY($2::int[])',[sessionId,accounts]);
+  await client.query('DELETE FROM bar_drinks WHERE account_id=ANY($1::int[])',[accounts]);
+  await client.query('DELETE FROM bar_accounts WHERE id=ANY($1::int[])',[accounts]);
+}
+
 async function deleteBarSafeSession(sessionId) {
   await withTransaction(async client => {
     await lockBar(client);
@@ -483,7 +508,7 @@ async function deleteBarSafeSession(sessionId) {
       if (!(await developmentMode(client))) fail('Testabende können nur in der Entwicklungsphase gelöscht werden.',403);
       await deleteTestBarHistory(client,sessionId,accounts);
     } else if (accounts.length) {
-      fail('Der Abend enthält reguläre Getränkeabrechnungen und kann nicht gelöscht werden.',409);
+      await deleteEmptyBarHistory(client,sessionId,accounts);
     }
     await client.query('DELETE FROM sessions WHERE id=$1',[sessionId]);
   });
