@@ -175,11 +175,11 @@ function keyParts(key) {
   return [match[1], Number(match[2])];
 }
 
-async function materialize(client, sessionId, key) {
+async function materialize(client, sessionId, key, allowCreate = true) {
   const [kind, id] = keyParts(key);
   const condition = kind === 'm' ? 'member_id=$2' : 'id=$2 AND member_id IS NULL';
   let account = (await client.query('SELECT id,status,revision FROM bar_accounts WHERE session_id=$1 AND ' + condition, [sessionId,id])).rows[0];
-  if (!account && kind === 'm') {
+  if (!account && kind === 'm' && allowCreate) {
     if (!(await participants(client,sessionId)).some(m => m.id === id)) fail('Mitglied gehört nicht zum Abend.',404);
     account = (await client.query('INSERT INTO bar_accounts(session_id,member_id) VALUES($1,$2) RETURNING id,status,revision',[sessionId,id])).rows[0];
   }
@@ -267,21 +267,15 @@ async function changeBar(sessionId, payload) {
           [sessionId,id])).rows[0];
         if (!account) fail('Abrechnung zuerst aufschließen.',423);
       }
-      const account = await materialize(client,sessionId,payload.key);
+      const account = await materialize(client,sessionId,payload.key,payload.action !== 'unlock');
       accountId = account.id;
       if (account.revision !== payload.revision) fail('Die Abrechnung wurde inzwischen geändert. Bitte erneut prüfen.',409);
       if (payload.action === 'unlock') {
-        const dev = await developmentMode(client);
-        if (!dev) fail('Aufschließen ist nur während der Entwicklungsphase möglich.',403);
         if (account.status === 'open' && !session.closedAt) fail('Die Abrechnung ist bereits geöffnet.',409);
         await setStatus(client,accountId,'open');
         details = { previousStatus: account.status };
       } else {
         if (account.status !== 'open') fail('Diese Abrechnung ist abgeschlossen.',423);
-        if (session.closedAt) {
-          const dev = await developmentMode(client);
-          if (!dev) fail('Spielabend ist abgeschlossen.',423);
-        }
         if (['add','remove'].includes(payload.action)) {
           const drink = payload.drink;
           if (!DRINKS.includes(drink)) fail('Ungültiges Getränk.');

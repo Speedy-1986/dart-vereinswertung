@@ -130,7 +130,8 @@ Unter `/admin` → „Theke“ lassen sich die Thekenverwaltung, die Gastabrechn
 die Getränkepreise und die Empfänger der Monatsabrechnung einstellen.
 Die Theke ist zunächst deaktiviert. Alle Geldbeträge werden als ganze Cent
 gespeichert. Jede Getränkebuchung behält ihren ursprünglichen Preis.
-Abgeschlossene Abrechnungen sind gesperrt. Mitglieder können Beträge
+Abgeschlossene Abrechnungen sind gesperrt und können für Korrekturen wieder
+aufgeschlossen werden. Mitglieder können Beträge
 anschreiben lassen, Gäste müssen am selben Abend bezahlen. Guthaben nach
 nachträglichen Korrekturen bleiben nachvollziehbar und werden bei Mitgliedern
 mit künftigen offenen Beträgen verrechnet. Die Monatsabrechnung trennt den

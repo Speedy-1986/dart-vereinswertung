@@ -65,7 +65,7 @@ function barSessionList() {
 }
 function chooseBarSession(preferredId, historicalId = null) {
   const open = barSessionList();
-  if (state.settings.developmentMode && historicalId && state.sessions.some(s=>s.id===historicalId && s.closed)) return historicalId;
+  if (historicalId && state.sessions.some(s=>s.id===historicalId && s.closed && (s.gameType!=='Test'||state.settings.developmentMode))) return historicalId;
   return open.find(s=>s.id===preferredId)?.id || open[0]?.id || null;
 }
 function enterBar() {
@@ -73,9 +73,9 @@ function enterBar() {
   barState.generation++;barState.loading=false;barState.error=null;
   barState.selected=null;
   barState.data=null;
-  // A deliberately opened historic evening is still available for corrections
-  // in development mode. The normal evening selector contains open evenings.
-  barState.historicalId=state.settings.developmentMode && state.activeSession?.closed ? state.activeSession.id : null;
+  // A deliberately selected historic evening stays accessible for billing corrections.
+  // The normal evening selector contains open evenings.
+  barState.historicalId=state.activeSession?.closed ? state.activeSession.id : null;
   barState.sessionId=chooseBarSession(state.activeSession?.id,barState.historicalId);
 }
 async function loadBarData() {
@@ -180,7 +180,7 @@ function barEveningHtml(data) {
 
 }
 function barAccountHtml(account,billing,session) {
-  const editable=account.status==='open'&&(!session.closedAt||(state.settings.developmentMode&&account.correctionOpen));
+  const editable=account.status==='open'&&(!session.closedAt||account.correctionOpen);
   const rows=BAR_DRINKS.map(([key,label])=>{
     const count=barCount(account,key);
     const prices=account.drinks.filter(row=>row.drink===key).map(row=>row.count+' × '+barMoney(row.priceCents)).join(' · ');
@@ -198,7 +198,7 @@ function barAccountHtml(account,billing,session) {
     (account.creditCents?'<span>Guthaben</span><strong>'+barMoney(account.creditCents)+'</strong>':'')+'</div>':'')+
     (billing&&editable?'<div class="bar-bottom"><button type="button" class="button" id="barPay">Bezahlen</button>'+
       (!account.guest?'<button type="button" class="button secondary" id="barWrite">Anschreiben</button>':'<small class="compact-meta">Gäste müssen am selben Abend bezahlen.</small>')+'</div>':'')+
-    (billing&&(account.status!=='open'||(session.closedAt&&account.id&&!account.correctionOpen))&&state.settings.developmentMode?'<button class="button warning" type="button" id="barUnlock">Abrechnung aufschließen</button>':'')+'</div>';
+    (billing&&(account.status!=='open'||(session.closedAt&&account.id&&!account.correctionOpen))?'<button class="button warning" type="button" id="barUnlock">Abrechnung aufschließen</button>':'')+'</div>';
 }
 function barRequestId() {
   return globalThis.crypto?.randomUUID?.() || ('bar-'+Date.now()+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2));
@@ -243,7 +243,7 @@ function bindBarEvening() {
   bind('barAddGuest',async()=>{const name=await barGuestDialog();if(name)barMutate('guest',null,{name});});
   bind('barPay',()=>barPaymentDialog(account));
   bind('barWrite',()=>{if(window.confirm('Abrechnung abschließen und offenen Betrag anschreiben?'))barMutate('write',account,{expectedDue:account.dueCents});});
-  bind('barUnlock',()=>{if(window.confirm('Abrechnung im Entwicklungsmodus wieder aufschließen?'))barMutate('unlock',account);});
+  bind('barUnlock',()=>{if(window.confirm('Abrechnung wieder aufschließen?'))barMutate('unlock',account);});
 }
 function barDialog(content) {
   const dialog=document.createElement('dialog');
