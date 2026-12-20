@@ -3,7 +3,7 @@ const { migrateTournament, getTournament, changeTournament } = require('./tourna
 const { isTeamGame, isTournament } = require('./tournament-engine');
 const { DEFAULT_COLORS, validateColors } = require('./theme');
 const http = require('http');
-const { validateClubName, validateLogo } = require('./branding');
+const { validateClubName, validateDepartmentName, validateLogo } = require('./branding');
 const { configuredPin, createSettingsAuth } = require('./settings-auth');
 const settingsAuth = createSettingsAuth(configuredPin());
 const { URL } = require('url');
@@ -91,6 +91,7 @@ function normalizeSettingsRows(rows) {
     developmentMode: true,
     maxBoards: 5,
     clubName: 'Mein Verein',
+    departmentName: 'Abteilung Darts',
     clubLogoSvg: null,
     colors: { ...DEFAULT_COLORS },
     bar: { ...bar.DEFAULT_BAR, prices: { ...bar.DEFAULT_BAR.prices } }
@@ -100,6 +101,7 @@ function normalizeSettingsRows(rows) {
     if (row.key === 'bar') settings.bar = bar.validateBarSettings(JSON.parse(row.value));
     if (row.key === 'colors') settings.colors = validateColors(JSON.parse(row.value));
     if (row.key === 'clubName') settings.clubName = row.value;
+    if (row.key === 'departmentName') settings.departmentName = row.value;
     if (row.key === 'clubLogoSvg') settings.clubLogoSvg = row.value;
     if (row.key === 'developmentMode') settings.developmentMode = row.value === 'true';
     if (row.key === 'maxBoards') settings.maxBoards = Math.max(1, toPositiveInteger(row.value, 5));
@@ -120,6 +122,7 @@ async function updateSettings(payload) {
   const values = [['developmentMode', String(developmentMode)], ['maxBoards', String(maxBoards)]];
   if (payload.colors !== undefined) values.push(['colors', JSON.stringify(validateColors(payload.colors))]);
   if (payload.clubName !== undefined) values.push(['clubName', validateClubName(payload.clubName)]);
+  if (payload.departmentName !== undefined) values.push(['departmentName', validateDepartmentName(payload.departmentName)]);
   if (payload.logoUpload !== undefined) values.push(['clubLogoSvg', validateLogo(payload.logoUpload)]);
   await pool.query(`INSERT INTO app_settings(key,value)
     SELECT entry->>0,entry->>1 FROM jsonb_array_elements($1::jsonb) entry

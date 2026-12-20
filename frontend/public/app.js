@@ -1,4 +1,4 @@
-const APP_VERSION = '20261220-05';
+const APP_VERSION = '20261220-06';
 const DESIGN_COLORS = [["bg", "Seitenhintergrund", "#f7f4f8"], ["panel", "Kacheln", "#fffdfc"], ["ink", "Haupttext", "#211628"], ["muted", "Dezenter Text", "#706476"], ["line", "Rahmen", "#ded3e2"], ["field", "Eingabefelder", "#ffffff"], ["club", "Hauptfarbe", "#5b2866"], ["club-dark", "Dunkle Hauptfarbe", "#35113d"], ["club-soft", "Helle Hauptfarbe", "#f1e9f4"], ["gold", "Gold / Hervorhebung", "#c49a38"], ["red", "Rot / Fehler", "#a33a32"], ["blue", "Blau", "#315f87"], ["header-text", "Kopfbereich", "#fffdf7"]];
 function designColor(key) {
   const fallback = DESIGN_COLORS.find(c => c[0] === key)[2];
@@ -538,6 +538,8 @@ function updateStatusDisplay({ apiOnline = null } = {}) {
   if (barTab) barTab.hidden = !state.settings.bar?.enabled;
   const clubline = document.querySelector('.clubline');
   if (clubline) clubline.textContent = state.settings.clubName || 'Mein Verein';
+  const departmentTitle = document.querySelector('#departmentTitle');
+  if (departmentTitle) departmentTitle.textContent = state.settings.departmentName || 'Abteilung Darts';
   const clubLogo = document.querySelector('.club-logo');
   if (clubLogo) {
     clubLogo.src = clubLogoUrl();
@@ -3540,7 +3542,7 @@ async function shareRankingImage(ranking) {
 
     context.fillStyle = designColor('header-text');
     context.font = '900 24px Inter, system-ui, sans-serif';
-    context.fillText('Abteilung Darts', 36, 25);
+    context.fillText(state.settings.departmentName || 'Abteilung Darts', 36, 25, width - 150);
     context.font = '800 14px Inter, system-ui, sans-serif';
     context.fillText(state.settings.clubName || 'Mein Verein', 38, 44, width - 150);
 
@@ -3647,6 +3649,10 @@ function renderSettings() {
           <input id="clubName" type="text" maxlength="120" required value="${escapeHtml(state.settings.clubName || 'Mein Verein')}">
         </div>
         <div class="field">
+          <label for="departmentName">Abteilungsname</label>
+          <input id="departmentName" type="text" maxlength="120" required value="${escapeHtml(state.settings.departmentName || 'Abteilung Darts')}">
+        </div>
+        <div class="field">
           <label for="clubLogoUpload">Vereinslogo (SVG)</label>
           <input id="clubLogoUpload" type="file" accept=".svg,image/svg+xml" aria-describedby="clubLogoHint">
           <span class="compact-meta" id="clubLogoHint">Nur SVG-Dateien, maximal 512 KB. Übernahme mit „Einstellungen speichern“.</span>
@@ -3718,6 +3724,7 @@ function renderSettings() {
         developmentMode: nextDevelopmentMode,
         colors: Object.fromEntries(DESIGN_COLORS.map(([key]) => [key, document.querySelector('#color-' + key).value])),
         clubName: document.querySelector('#clubName').value,
+        departmentName: document.querySelector('#departmentName').value,
         ...(logoUpload ? { logoUpload } : {}),
         maxBoards: Number(document.querySelector('#maxBoards').value)
       })

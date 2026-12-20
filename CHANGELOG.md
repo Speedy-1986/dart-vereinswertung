@@ -6,6 +6,11 @@ Vereinsdaten eintragen. GitHub Actions übernimmt nach einem Merge in main
 alle Einträge nach der höchsten bereits veröffentlichten regulären Release-Version bis zur aktuellen
 Version. Ein Tag allein gilt nicht als veröffentlichtes Release.
 
+## 20261220-06
+
+- Der Abteilungsname kann in den Einstellungen angepasst werden und erscheint im Seitenkopf und in den Ranking-Bildern.
+- E-Mail-Betreff und Titel der teilbaren Theken-Monatsabrechnung verwenden eine gemeinsame einstellbare Vorlage. Platzhalter für Vereinsname, Abteilung, Monat und Jahr werden automatisch ersetzt.
+
 ## 20261220-05
 
 - Reguläre Abende ohne wirksame Getränkebuchungen oder Zahlungen können einschließlich vollständig stornierter Thekenhistorie gelöscht werden. Tatsächliche Zahlungen, Guthaben und Getränke bleiben vor Löschung geschützt.

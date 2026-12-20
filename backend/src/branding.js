@@ -1,10 +1,14 @@
 const sax = require('sax');
 const MAX_LOGO_BYTES = 512 * 1024;
 function invalid(message) { throw Object.assign(new Error(message), { statusCode: 400 }); }
-function validateClubName(name) {
-  if (typeof name !== 'string' || !name.trim() || name.trim().length > 120) invalid('Bitte einen Vereinsnamen mit 1 bis 120 Zeichen eingeben.');
+function validateName(name, field) {
+  if (typeof name !== 'string' || !name.trim() || name.trim().length > 120 || /[\x00-\x1f\x7f]/.test(name)) {
+    invalid('Bitte einen '+field+' mit 1 bis 120 Zeichen eingeben.');
+  }
   return name.trim();
 }
+function validateClubName(name) { return validateName(name, 'Vereinsnamen'); }
+function validateDepartmentName(name) { return validateName(name, 'Abteilungsnamen'); }
 function validateLogo(upload) {
   if (!upload || typeof upload.name !== 'string' || !/\.svg$/i.test(upload.name)) invalid('Nur SVG-Dateien sind als Vereinslogo erlaubt.');
   const svg = upload.svg;
@@ -39,4 +43,4 @@ function validateLogo(upload) {
   if (roots !== 1) invalid('Die Datei muss ein SVG-Bild enthalten.');
   return svg;
 }
-module.exports = { validateClubName, validateLogo, MAX_LOGO_BYTES };
+module.exports = { validateClubName, validateDepartmentName, validateLogo, MAX_LOGO_BYTES };

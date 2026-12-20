@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { validateLogo, validateClubName, MAX_LOGO_BYTES } = require('../src/branding');
+const { validateLogo, validateClubName, validateDepartmentName, MAX_LOGO_BYTES } = require('../src/branding');
 const wrap = content => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${content}</svg>`;
 const upload = svg => ({ name: 'Verein.SVG', svg });
 test('SVG paths, internal styles and gradients are accepted, including neutral default logo', () => {
@@ -21,4 +21,9 @@ test('Scripts, event handlers, external links, entities and CSS imports are reje
 test('Club names are trimmed and empty or oversized names rejected',()=>{
   assert.equal(validateClubName('  Dartverein Muster  '),'Dartverein Muster');
   for(const name of ['', ' ', null, 'x'.repeat(121)]) assert.throws(()=>validateClubName(name),e=>e.statusCode===400);
+});
+
+test('department names are configurable and validated independently',()=>{
+  assert.equal(validateDepartmentName('  Dart-Team  '),'Dart-Team');
+  for(const name of ['',null,'x'.repeat(121),'A\nB']) assert.throws(()=>validateDepartmentName(name),e=>e.statusCode===400);
 });

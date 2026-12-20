@@ -127,7 +127,10 @@ Die Veröffentlichung ändert weder den Docker-Dienst noch die Live-Daten.
 ### Optionale Thekenverwaltung
 
 Unter `/admin` → „Theke“ lassen sich die Thekenverwaltung, die Gastabrechnung,
-die Getränkepreise und die Empfänger der Monatsabrechnung einstellen.
+die Getränkepreise, die Empfänger und den gemeinsamen Betreff/Bildtitel der
+Monatsabrechnung einstellen. In der Titelvorlage können `[Vereinsname]`,
+`[Abteilung]`, `[Monat]` und `[Jahr]` verwendet werden.
+Vereins- und Abteilungsname werden in den allgemeinen Einstellungen gepflegt.
 Die Theke ist zunächst deaktiviert. Alle Geldbeträge werden als ganze Cent
 gespeichert. Jede Getränkebuchung behält ihren ursprünglichen Preis.
 Abgeschlossene Abrechnungen sind gesperrt und können für Korrekturen wieder
