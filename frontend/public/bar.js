@@ -358,19 +358,23 @@ function bindBarMonth() {
 }
 async function shareBarMonth(report) {
   try {
-    const canvas=document.createElement('canvas');canvas.width=1100;
+    const width=1100;
+    const scale=Math.min(2,window.devicePixelRatio||1);
+    const logo=await loadCanvasImage(clubLogoUrl());
+    const canvas=document.createElement('canvas');canvas.width=width;
     const ctx=canvas.getContext('2d');
     const title=barReportTitle(report);
     ctx.font='bold 31px system-ui';
     const titleLines=canvasTextLines(ctx,title,1030);
     const extraHeight=(titleLines.length-1)*38;
-    canvas.height=740+extraHeight;
-    ctx.fillStyle=designColor('panel');ctx.fillRect(0,0,1100,canvas.height);
-    ctx.fillStyle=designColor('club-dark');ctx.fillRect(0,0,1100,70);
-    ctx.fillStyle=designColor('header-text');ctx.font='bold 27px system-ui';ctx.fillText(state.settings.clubName || 'Mein Verein',35,44,1030);
+    const height=721+extraHeight;
+    canvas.width=width*scale;canvas.height=height*scale;
+    ctx.scale(scale,scale);
+    ctx.fillStyle=designColor('panel');ctx.fillRect(0,0,width,height);
+    drawExportHeader(ctx,width,logo);
     ctx.fillStyle=designColor('club');ctx.font='bold 31px system-ui';
-    titleLines.forEach((line,i)=>ctx.fillText(line,35,115+i*38));
-    let y=165+extraHeight;
+    titleLines.forEach((line,i)=>ctx.fillText(line,36,96+i*38));
+    let y=146+extraHeight;
     ctx.font='bold 20px system-ui';ctx.fillText('Getränk',35,y);ctx.fillText('Anzahl',600,y);ctx.fillText('Warenwert',890,y);
     ctx.font='24px system-ui';
     for(const [index,row] of barMonthRows(report).entries()){
