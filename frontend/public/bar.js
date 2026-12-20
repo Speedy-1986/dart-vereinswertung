@@ -179,6 +179,14 @@ function barEveningHtml(data) {
     (!showList?'<div class="bar-bottom"><button type="button" class="button secondary" id="barBack">Zurück</button></div>':'')+'</section>';
 
 }
+function barPaymentHistory(account,editable) {
+  const payments=account.payments||[];
+  if(!payments.length)return '';
+  return '<details class="bar-payment-history"><summary>Zahlungen ('+payments.length+')</summary>'+
+    payments.map(payment=>'<div class="bar-payment-row"><div><strong>'+barMoney(payment.amountCents)+'</strong><br><span class="compact-meta">'+
+      escapeHtml(new Date(payment.paidAt).toLocaleString('de-DE'))+(payment.voidedAt?' · Storniert':'')+'</span></div>'+
+      (editable&&!payment.voidedAt?'<button class="button secondary" type="button" data-bar-cancel-payment="'+payment.id+'">Zahlung stornieren</button>':'')+'</div>').join('')+'</details>';
+}
 function barAccountHtml(account,billing,session) {
   const editable=account.status==='open'&&(!session.closedAt||account.correctionOpen);
   const rows=BAR_DRINKS.map(([key,label])=>{
@@ -196,6 +204,7 @@ function barAccountHtml(account,billing,session) {
     (account.previous.length?'<div class="bar-old">'+account.previous.map(p=>'<div>'+escapeHtml(deDate(p.date))+' <b>'+barMoney(p.balanceCents)+'</b></div>').join('')+'</div>':'')+
     '<span>Zu zahlen</span><strong class="bar-due">'+barMoney(account.dueCents)+'</strong>'+
     (account.creditCents?'<span>Guthaben</span><strong>'+barMoney(account.creditCents)+'</strong>':'')+'</div>':'')+
+    (billing?barPaymentHistory(account,editable):'')+
     (billing&&editable?'<div class="bar-bottom"><button type="button" class="button" id="barPay">Bezahlen</button>'+
       (!account.guest?'<button type="button" class="button secondary" id="barWrite">Anschreiben</button>':'<small class="compact-meta">Gäste müssen am selben Abend bezahlen.</small>')+'</div>':'')+
     (billing&&(account.status!=='open'||(session.closedAt&&account.id&&!account.correctionOpen))?'<button class="button warning" type="button" id="barUnlock">Abrechnung aufschließen</button>':'')+'</div>';
@@ -218,7 +227,7 @@ async function barMutate(action,account,extra={}) {
       barState.data=data;
       if((action==='add'&&barState.view==='quick')||['pay','write','guest'].includes(action))barState.selected=null;
     }
-    showToast(action==='pay'?'Zahlung gespeichert':action==='write'?'Betrag angeschrieben':action==='unlock'?'Abrechnung geöffnet':'Gespeichert');
+    showToast(action==='pay'?'Zahlung gespeichert':action==='write'?'Betrag angeschrieben':action==='unlock'?'Abrechnung geöffnet':action==='cancel-payment'?'Zahlung storniert':'Gespeichert');
     return true;
   } catch(error) {
     showToast(error.message);
@@ -238,6 +247,11 @@ function bindBarEvening() {
   app.querySelectorAll('[data-bar-account]').forEach(button=>button.onclick=()=>{barState.selected=button.dataset.barAccount;renderBar();focusBarAccount();});
   app.querySelectorAll('[data-bar-drink]').forEach(button=>button.onclick=()=>barMutate('add',account,{drink:button.dataset.barDrink}));
   app.querySelectorAll('[data-bar-remove]').forEach(button=>button.onclick=()=>barMutate('remove',account,{drink:button.dataset.barRemove}));
+  app.querySelectorAll('[data-bar-cancel-payment]').forEach(button=>button.onclick=()=>{
+    if(window.confirm('Diese Zahlung als Fehlbuchung stornieren? Die zugehörigen Beträge werden wieder offen.')) {
+      barMutate('cancel-payment',account,{paymentId:Number(button.dataset.barCancelPayment)});
+    }
+  });
   const bind=(id,fn)=>{const button=app.querySelector('#'+id);if(button)button.onclick=fn;};
   bind('barBack',()=>{barState.selected=null;renderBar();});
   bind('barAddGuest',async()=>{const name=await barGuestDialog();if(name)barMutate('guest',null,{name});});
@@ -280,7 +294,7 @@ function barPaymentDialog(account) {
 }
 async function barCloseConfirmation(sessionId) {
   const data=await api('/sessions/'+sessionId+'/bar');
-  const open=data.accounts.filter(a=>a.status==='open'&&a.id!==null);
+  const open=data.accounts.filter(a=>a.status==='open'&&a.id!==null&&a.balanceCents>0);
   if(!open.length)return {};
   const guests=open.some(a=>a.guest);
   return new Promise(resolve=>{
@@ -304,7 +318,7 @@ function barMonthRows(report) {
     ['Getränke insgesamt',String(report.count),barMoney(report.valueCents)]];
 }
 function barFinanceRows(report) {
-  return [['Getränkewert',report.valueCents],['Davon bezahlt',report.paidCents],['Davon offen',report.openCents],['Beglichene Altbeträge',report.oldPaymentsCents],['Zahlungseingänge insgesamt',report.receiptsCents]];
+  return [['Getränkewert',report.valueCents],['Davon bezahlt',report.paidCents],['Davon offen',report.openCents],...(report.creditCents>0?[['Guthaben aus Korrekturen',report.creditCents]]:[]),['Beglichene Altbeträge',report.oldPaymentsCents],['Zahlungseingänge insgesamt',report.receiptsCents]];
 }
 function barMonthHtml(report) {
   return '<section class="panel"><div class="panel-heading"><h2>'+escapeHtml(barMonthLabel(report))+'</h2><div class="bar-bottom"><button class="button secondary" id="barShare">Teilen</button><button class="button secondary" id="barEmail">E-Mail</button></div></div>'+

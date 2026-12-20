@@ -6,6 +6,11 @@ Vereinsdaten eintragen. GitHub Actions übernimmt nach einem Merge in main
 alle Einträge nach der höchsten bereits veröffentlichten regulären Release-Version bis zur aktuellen
 Version. Ein Tag allein gilt nicht als veröffentlichtes Release.
 
+## 20261220-04
+
+- Zahlungshistorie mit Stornierung von Fehlbuchungen. Bereits geleistete Zahlungen werden bei nachträglichen Getränkebuchungen weiterhin auf den Differenzbetrag angerechnet.
+- Abende mit Nullsaldo oder Guthaben lassen sich ohne Anschreiben-Dialog abschließen. Guthaben aus Korrekturen werden in der Monatsabrechnung separat ausgewiesen.
+
 ## 20261220-03
 
 - Abgeschlossene Getränkeabrechnungen können unabhängig von der Entwicklungsphase wieder aufgeschlossen und korrigiert werden.
