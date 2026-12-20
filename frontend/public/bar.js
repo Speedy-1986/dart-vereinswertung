@@ -1,4 +1,5 @@
 const BAR_DRINKS = [['beer','Bier'],['cola','Cola'],['water','Wasser']];
+const BAR_DEFAULT_REPORT_TITLE = 'Getränkeabrechnung – [Monat] [Jahr]';
 const BAR_STATUS = {open:'Offen',paid:'Bezahlt',written:'Angeschrieben'};
 const barState = { view:'quick', sessionId:null, data:null, selected:null, month:null, monthTest:false, report:null, loading:false, pending:false, generation:0 };
 
@@ -35,6 +36,8 @@ function renderBarSettings() {
     BAR_DRINKS.map(([key,label])=>'<label class="field">'+label+' (EUR)<input id="barPrice-'+key+'" inputmode="decimal" type="text" value="'+
       (config.prices[key] == null?'':(config.prices[key]/100).toFixed(2).replace('.',','))+'" placeholder="0,00"></label>').join('')+
     '<label class="field">E-Mail-Empfänger für die Monatsabrechnung<input id="barEmails" type="text" value="'+escapeHtml(config.emails)+'" placeholder="name@example.org; weitere@example.org"><small class="compact-meta">Mehrere Adressen mit Semikolon trennen.</small></label>'+
+    '<label class="field">Betreff / Bildtitel<input id="barReportTitle" type="text" maxlength="250" required value="'+escapeHtml(config.reportTitle||BAR_DEFAULT_REPORT_TITLE)+'">'+
+    '<small class="compact-meta">Gilt für E-Mail und geteiltes Bild. Platzhalter [Vereinsname], [Abteilung], [Monat] und [Jahr].</small></label>'+
     '<button type="submit" class="button">Einstellungen speichern</button></form></section>';
   bindBarSettingsNav();
   document.querySelector('#barSettingsForm').onsubmit=async event=>{
@@ -48,7 +51,8 @@ function renderBarSettings() {
     button.disabled=true;
     try {
       state.settings.bar=await api('/bar/settings',{method:'PUT',headers:{Authorization:'Bearer '+settingsAccessToken},body:JSON.stringify({
-        enabled,guests:document.querySelector('#barGuests').checked,prices,emails:document.querySelector('#barEmails').value
+        enabled,guests:document.querySelector('#barGuests').checked,prices,emails:document.querySelector('#barEmails').value,
+        reportTitle:document.querySelector('#barReportTitle').value
       })});
       updateStatusDisplay();showToast('Thekeneinstellungen gespeichert');renderBarSettings();
     } catch(error) { showToast(error.message);button.disabled=false; }
@@ -330,23 +334,43 @@ function barEmailText(report) {
   return 'Hallo zusammen,\n\nhier die Getränkeabrechnung für '+barMonthLabel(report)+':\n\n'+barMonthRows(report).map(([label,count,value])=>label+': '+count+' · '+value).join('\n')+
     '\n\n'+barFinanceRows(report).map(([label,cents])=>label+': '+barMoney(cents)).join('\n')+'\n\nViele Grüße\nDer Getränkewart';
 }
+function barTemplate(template,report,settings) {
+  const values={
+    vereinsname:settings.clubName||'Mein Verein',
+    abteilung:settings.departmentName||'Abteilung Darts',
+    monat:new Intl.DateTimeFormat('de-DE',{month:'long'}).format(new Date(report.month+'-01T12:00:00')),
+    jahr:report.month.slice(0,4)
+  };
+  const title=template.replace(/\[(Vereinsname|Abteilung|Monat|Jahr)\]/gi,(_,name)=>values[name.toLowerCase()])
+    .replace(/[\x00-\x1f\x7f]/g,' ');
+  return title+(report.test?' · Test':'');
+}
+function barReportTitle(report,settings=state.settings) {
+  return barTemplate(settings.bar?.reportTitle||BAR_DEFAULT_REPORT_TITLE,report,settings);
+}
 function bindBarMonth() {
   const report=barState.report;
   app.querySelector('#barEmail').onclick=()=>{
     const emails=(state.settings.bar.emails||'').split(';').map(s=>s.trim()).filter(Boolean).map(encodeURIComponent).join(',');
-    window.location.href='mailto:'+emails+'?subject='+encodeURIComponent('Getränkeabrechnung – '+barMonthLabel(report))+'&body='+encodeURIComponent(barEmailText(report));
+    window.location.href='mailto:'+emails+'?subject='+encodeURIComponent(barReportTitle(report))+'&body='+encodeURIComponent(barEmailText(report));
   };
   app.querySelector('#barShare').onclick=()=>shareBarMonth(report);
 }
 async function shareBarMonth(report) {
   try {
-    const canvas=document.createElement('canvas');canvas.width=1100;canvas.height=740;
+    const canvas=document.createElement('canvas');canvas.width=1100;
     const ctx=canvas.getContext('2d');
-    ctx.fillStyle=designColor('panel');ctx.fillRect(0,0,1100,740);
+    const title=barReportTitle(report);
+    ctx.font='bold 31px system-ui';
+    const titleLines=canvasTextLines(ctx,title,1030);
+    const extraHeight=(titleLines.length-1)*38;
+    canvas.height=740+extraHeight;
+    ctx.fillStyle=designColor('panel');ctx.fillRect(0,0,1100,canvas.height);
     ctx.fillStyle=designColor('club-dark');ctx.fillRect(0,0,1100,70);
     ctx.fillStyle=designColor('header-text');ctx.font='bold 27px system-ui';ctx.fillText(state.settings.clubName || 'Mein Verein',35,44,1030);
-    ctx.fillStyle=designColor('club');ctx.font='bold 31px system-ui';ctx.fillText('Getränkeabrechnung · '+barMonthLabel(report),35,115,1030);
-    let y=165;
+    ctx.fillStyle=designColor('club');ctx.font='bold 31px system-ui';
+    titleLines.forEach((line,i)=>ctx.fillText(line,35,115+i*38));
+    let y=165+extraHeight;
     ctx.font='bold 20px system-ui';ctx.fillText('Getränk',35,y);ctx.fillText('Anzahl',600,y);ctx.fillText('Warenwert',890,y);
     ctx.font='24px system-ui';
     for(const [index,row] of barMonthRows(report).entries()){
@@ -359,7 +383,7 @@ async function shareBarMonth(report) {
     const blob=await canvasBlob(canvas);
     if(!blob)throw new Error('Bild konnte nicht erstellt werden.');
     const file=new File([blob],'Getränkeabrechnung-'+report.month+(report.test?'-Test':'')+'.png',{type:'image/png'});
-    if(navigator.canShare?.({files:[file]}))await navigator.share({title:'Getränkeabrechnung '+barMonthLabel(report),files:[file]});
+    if(navigator.canShare?.({files:[file]}))await navigator.share({title,files:[file]});
     else {const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download=file.name;link.click();URL.revokeObjectURL(link.href);}
   }catch(error){if(error.name!=='AbortError')showToast(error.message);}
 }

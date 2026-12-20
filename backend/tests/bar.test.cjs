@@ -7,7 +7,9 @@ const account = (id,balanceCents,date='2026-12-01',sessionId=id,gameType='Traini
 test('default disabled, historical prices are represented as integer cents',()=>{
   assert.equal(validateBarSettings(DEFAULT_BAR).enabled,false);
   const input={enabled:true,guests:true,prices:{beer:150,cola:100,water:50},emails:'one@example.org; two@example.org'};
-  assert.deepEqual(validateBarSettings(input),input);
+  assert.deepEqual(validateBarSettings(input),{...input,reportTitle:DEFAULT_BAR.reportTitle});
+  assert.equal(validateBarSettings({...input,reportTitle:" [Vereinsname] – [Monat] [Jahr] "}).reportTitle,"[Vereinsname] – [Monat] [Jahr]");
+  for(const title of ["",null,"x".repeat(251),"Betreff\nBcc"]) assert.throws(()=>validateBarSettings({...input,reportTitle:title}));
   assert.throws(()=>validateBarSettings({...input,prices:{...input.prices,beer:1.5}}));
   assert.throws(()=>validateBarSettings({...input,emails:'invalid'}));
   assert.throws(()=>validateBarSettings({...DEFAULT_BAR,enabled:true}));

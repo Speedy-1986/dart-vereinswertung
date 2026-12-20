@@ -106,3 +106,14 @@ test('closing does not ask to write off zero balances or credits',async()=>{
   ctx.api=async()=>({accounts:[{id:1,status:'open',balanceCents:-600},{id:2,status:'open',balanceCents:0}]});
   assert.equal(Object.keys(await ctx.barCloseConfirmation(1)).length,0);
 });
+
+test('one shared report title expands the four placeholders for the selected month',()=>{
+  const report={month:'2026-03'};
+  const settings={clubName:'Musterverein & Freunde',departmentName:'Dart-Team',bar:{}};
+  assert.equal(ctx.barReportTitle(report,settings),'Getränkeabrechnung – März 2026');
+  settings.bar.reportTitle='[Vereinsname] · [Abteilung] · [Monat] [Jahr]';
+  assert.equal(ctx.barReportTitle(report,settings),'Musterverein & Freunde · Dart-Team · März 2026');
+  assert.equal(ctx.barReportTitle({...report,test:true},settings),'Musterverein & Freunde · Dart-Team · März 2026 · Test');
+  settings.bar.reportTitle='[monat] [Jahr] – [Abteilung]';
+  assert.equal(ctx.barReportTitle(report,settings),'März 2026 – Dart-Team');
+});

@@ -2,11 +2,19 @@ const { createHash } = require('node:crypto');
 const { pool, withTransaction } = require('./db');
 
 const DRINKS = ['beer', 'cola', 'water'];
-const DEFAULT_BAR = { enabled: false, guests: false, prices: { beer: null, cola: null, water: null }, emails: '' };
+const DEFAULT_BAR = { enabled: false, guests: false, prices: { beer: null, cola: null, water: null }, emails: '', reportTitle: 'Getränkeabrechnung – [Monat] [Jahr]' };
 const LOCK_ID = 1896009;
 
 function fail(message, statusCode = 400) {
   throw Object.assign(new Error(message), { statusCode });
+}
+
+function validateTemplate(value, field, fallback) {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > 250 || /[\x00-\x1f\x7f]/.test(value)) {
+    fail(field+' muss 1 bis 250 Zeichen in einer Zeile enthalten.');
+  }
+  return value.trim();
 }
 
 function validateBarSettings(value) {
@@ -20,7 +28,8 @@ function validateBarSettings(value) {
   }
   const emails = String(value.emails || '').split(';').map(s => s.trim()).filter(Boolean);
   if (emails.length > 30 || emails.some(email => email.length > 254 || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email))) fail('Bitte gültige E-Mail-Adressen mit Semikolon trennen.');
-  return { enabled: value.enabled, guests: value.guests, prices, emails: [...new Set(emails)].join('; ') };
+  return { enabled: value.enabled, guests: value.guests, prices, emails: [...new Set(emails)].join('; '),
+    reportTitle: validateTemplate(value.reportTitle,'Betreff der Monatsabrechnung',DEFAULT_BAR.reportTitle) };
 }
 
 async function migrateBar() {
@@ -86,12 +95,14 @@ async function lockBar(client) {
 }
 
 async function updateBarSettings(payload) {
-  const value = validateBarSettings(payload);
-  await withTransaction(async client => {
+  return withTransaction(async client => {
     await lockBar(client);
+    const previous=await settings(client);
+    const value=validateBarSettings({...payload,
+      reportTitle:payload?.reportTitle===undefined?previous.reportTitle:payload.reportTitle});
     await client.query("INSERT INTO app_settings(key,value) VALUES ('bar',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=NOW()", [JSON.stringify(value)]);
+    return value;
   });
-  return value;
 }
 
 async function evening(client, id) {
