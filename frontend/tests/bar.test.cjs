@@ -27,6 +27,9 @@ test('evening selector only uses open evenings and chooses the only active eveni
   assert.equal(ctx.chooseBarSession(2),2);
   ctx.state.sessions.forEach(s=>s.closed=true);
   assert.equal(ctx.chooseBarSession(null),null);
+  assert.equal(ctx.chooseBarSession(null,1),1);
+  ctx.state.sessions[0].gameType='Test';
+  assert.equal(ctx.chooseBarSession(null,1),null);
   ctx.state.settings.developmentMode=true;
   assert.equal(ctx.chooseBarSession(null,1),1);
 });
@@ -74,4 +77,18 @@ test('closed billing statuses show money and a note rather than a lock',()=>{
   assert.match(ctx.barStatus({status:'paid'}),/Bezahlt.*💶/);
   assert.match(ctx.barStatus({status:'written'}),/Angeschrieben.*📝/);
   assert.doesNotMatch(ctx.barStatus({status:'paid'})+ctx.barStatus({status:'written'}),/🔒/);
+});
+
+test('settled accounts can be unlocked and corrected in closed evenings without development mode',()=>{
+  ctx.state={settings:{bar:{prices:{beer:150,cola:100,water:50}},developmentMode:false}};
+  ctx.escapeHtml=String;
+  const account={id:1,name:'Anna',key:'m:1',status:'paid',drinks:[],totalCents:0,allocatedCents:0,balanceCents:0,previousCents:0,dueCents:0,creditCents:0,previous:[]};
+  const closed={closedAt:'2026-12-19'};
+  const locked=ctx.barAccountHtml(account,true,closed);
+  assert.match(locked,/id="barUnlock"/);
+  assert.match(locked,/data-bar-drink="beer" disabled/);
+  const reopened=ctx.barAccountHtml({...account,status:'open',correctionOpen:true},true,closed);
+  assert.doesNotMatch(reopened,/id="barUnlock"/);
+  assert.doesNotMatch(reopened,/data-bar-drink="beer" disabled/);
+  assert.match(reopened,/id="barPay"/);
 });

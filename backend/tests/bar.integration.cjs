@@ -52,12 +52,16 @@ async function main() {
   assert.equal((await pool.query('SELECT COUNT(*)::int n FROM bar_payments')).rows[0].n,1);
   await pool.query("UPDATE bar_payments SET paid_at='2026-12-10T20:00:00+01:00'");
   await pool.query("UPDATE app_settings SET value='false' WHERE key='developmentMode'");
-  await assert.rejects(action(old,'unlock'),/Entwicklungsphase/);
-  await pool.query("UPDATE app_settings SET value='true' WHERE key='developmentMode'");
+  await assert.rejects(action(old,'remove',{drink:'beer'}),/aufschließen/);
   await action(old,'unlock');
+  assert.equal((await get(old)).status,'open');
+  assert.equal((await get(old)).correctionOpen,true);
   await action(old,'remove',{drink:'beer'});
   assert.equal((await get(old)).balanceCents,-150);
   await action(old,'write',{expectedDue:0});
+  assert.equal((await get(old)).status,'written');
+  assert.equal((await pool.query('SELECT COUNT(*)::int n FROM bar_payments')).rows[0].n,1);
+  await pool.query("UPDATE app_settings SET value='true' WHERE key='developmentMode'");
   await action(next,'add',{drink:'cola'});
   assert.equal((await get(next)).dueCents,0);
   assert.equal((await get(next)).creditCents,50);
