@@ -48,8 +48,10 @@ async function migrateBar() {
       account_id INTEGER NOT NULL REFERENCES bar_accounts(id),
       paid_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),
-      given_cents INTEGER NOT NULL CHECK (given_cents >= amount_cents)
+      given_cents INTEGER NOT NULL CHECK (given_cents >= amount_cents),
+      voided_at TIMESTAMPTZ
     );
+    ALTER TABLE bar_payments ADD COLUMN IF NOT EXISTS voided_at TIMESTAMPTZ;
     CREATE TABLE IF NOT EXISTS bar_allocations (
       payment_id INTEGER NOT NULL REFERENCES bar_payments(id),
       account_id INTEGER NOT NULL REFERENCES bar_accounts(id),
@@ -119,16 +121,24 @@ async function participants(client, id) {
 const accountQuery = `
   SELECT a.id, a.session_id AS "sessionId", a.member_id AS "memberId", COALESCE(m.name,a.guest_name) name,
     a.guest_name IS NOT NULL AS guest, a.status, a.revision, s.played_on::text AS date, s.game_type AS "gameType",
-    COALESCE((SELECT action='unlock' FROM bar_actions WHERE account_id=a.id AND action IN ('unlock','pay','write','write-on-close') ORDER BY id DESC LIMIT 1),false) AS "correctionOpen",
+    COALESCE((SELECT action='unlock' FROM bar_actions WHERE account_id=a.id AND action IN ('unlock','pay','write','write-on-close','settle-on-close') ORDER BY id DESC LIMIT 1),false) AS "correctionOpen",
     COALESCE(d.total,0)::int AS "totalCents", COALESCE(d.counts,'[]') AS drinks,
-    COALESCE(p.total,0)::int AS "allocatedCents",
+    COALESCE(p.total,0)::int AS "allocatedCents", COALESCE(h.payments,'[]') AS payments,
     COALESCE(d.total,0)::int-COALESCE(p.total,0)::int AS "balanceCents"
   FROM bar_accounts a JOIN sessions s ON s.id=a.session_id LEFT JOIN members m ON m.id=a.member_id
   LEFT JOIN LATERAL (
     SELECT SUM(price_cents*n) total, jsonb_agg(jsonb_build_object('drink',drink,'priceCents',price_cents,'count',n) ORDER BY drink,price_cents) counts
     FROM (SELECT drink,price_cents,COUNT(*)::int n FROM bar_drinks WHERE account_id=a.id AND voided_at IS NULL GROUP BY drink,price_cents) q
   ) d ON true
-  LEFT JOIN LATERAL (SELECT SUM(amount_cents) total FROM bar_allocations WHERE account_id=a.id) p ON true
+  LEFT JOIN LATERAL (
+    SELECT SUM(al.amount_cents) total FROM bar_allocations al JOIN bar_payments bp ON bp.id=al.payment_id
+    WHERE al.account_id=a.id AND bp.voided_at IS NULL
+  ) p ON true
+  LEFT JOIN LATERAL (
+    SELECT jsonb_agg(jsonb_build_object('id',bp.id,'amountCents',bp.amount_cents,'givenCents',bp.given_cents,
+      'paidAt',bp.paid_at,'voidedAt',bp.voided_at) ORDER BY bp.id DESC) payments
+    FROM bar_payments bp WHERE bp.account_id=a.id
+  ) h ON true
 `;
 
 function previousAccounts(account, accounts) {
@@ -155,7 +165,7 @@ async function snapshot(client, sessionId) {
   const members = await participants(client, sessionId);
   const missing = members.filter(m => !actual.some(a => a.memberId === m.id)).map(m => ({
     id: null, memberId: m.id, sessionId, date: session.date, gameType:session.gameType, correctionOpen:false, name: m.name, guest: false, status: 'open',
-    revision: 0, totalCents: 0, allocatedCents: 0, balanceCents: 0, drinks: []
+    revision: 0, totalCents: 0, allocatedCents: 0, balanceCents: 0, drinks: [], payments: []
   }));
   return { session, accounts: [...actual, ...missing].map(a => annotate(a, all)).sort((a,b) => a.name.localeCompare(b.name,'de')) };
 }
@@ -236,9 +246,30 @@ async function settle(client, account, all, givenCents, expectedDue) {
   return { paymentId: payment.id, amountCents: plan.amountCents, givenCents, changeCents: givenCents-plan.amountCents, allocations:plan.allocations };
 }
 
+async function cancelPayment(client, accountId, paymentId) {
+  if (!Number.isSafeInteger(paymentId) || paymentId < 1) fail('Ungültige Zahlung.');
+  const payment=(await client.query(
+    'UPDATE bar_payments SET voided_at=NOW() WHERE id=$1 AND account_id=$2 AND voided_at IS NULL RETURNING id,amount_cents',
+    [paymentId,accountId])).rows[0];
+  if (!payment) fail('Zahlung nicht gefunden oder bereits storniert.',409);
+  const affected=(await client.query(
+    'SELECT account_id id FROM bar_allocations WHERE payment_id=$1 UNION SELECT $2::int',
+    [paymentId,accountId])).rows.map(row=>row.id);
+  const accounts=(await client.query(accountQuery+' WHERE a.id=ANY($1::int[])',[affected])).rows;
+  for (const row of accounts) {
+    let status=row.status;
+    if (status==='paid' && row.balanceCents>0) {
+      const session=await evening(client,row.sessionId);
+      status=session.closedAt?'written':'open';
+    }
+    await setStatus(client,row.id,status);
+  }
+  return {paymentId,amountCents:payment.amount_cents};
+}
+
 async function changeBar(sessionId, payload) {
   if (typeof payload.requestId !== 'string' || !/^[A-Za-z0-9_-]{16,100}$/.test(payload.requestId)) fail('Anfrage-ID fehlt.');
-  const fingerprint = createHash('sha256').update(JSON.stringify([sessionId,payload.action,payload.key,payload.revision,payload.drink,payload.name,payload.givenCents,payload.expectedDue])).digest('hex');
+  const fingerprint = createHash('sha256').update(JSON.stringify([sessionId,payload.action,payload.key,payload.revision,payload.drink,payload.name,payload.givenCents,payload.expectedDue].concat(payload.action==='cancel-payment'?[payload.paymentId]:[]))).digest('hex');
   return withTransaction(async client => {
     await lockBar(client);
     const config = await settings(client);
@@ -263,7 +294,7 @@ async function changeBar(sessionId, payload) {
         const account = (await client.query(
           'SELECT a.id FROM bar_accounts a WHERE a.session_id=$1 AND ' +
           (kind === 'm' ? 'a.member_id=$2' : 'a.id=$2 AND a.member_id IS NULL') +
-          " AND (SELECT action FROM bar_actions WHERE account_id=a.id AND action IN ('unlock','pay','write','write-on-close') ORDER BY id DESC LIMIT 1)='unlock'",
+          " AND (SELECT action FROM bar_actions WHERE account_id=a.id AND action IN ('unlock','pay','write','write-on-close','settle-on-close') ORDER BY id DESC LIMIT 1)='unlock'",
           [sessionId,id])).rows[0];
         if (!account) fail('Abrechnung zuerst aufschließen.',423);
       }
@@ -276,7 +307,9 @@ async function changeBar(sessionId, payload) {
         details = { previousStatus: account.status };
       } else {
         if (account.status !== 'open') fail('Diese Abrechnung ist abgeschlossen.',423);
-        if (['add','remove'].includes(payload.action)) {
+        if (payload.action==='cancel-payment') {
+          details=await cancelPayment(client,accountId,payload.paymentId);
+        } else if (['add','remove'].includes(payload.action)) {
           const drink = payload.drink;
           if (!DRINKS.includes(drink)) fail('Ungültiges Getränk.');
           if (payload.action === 'add') {
@@ -320,15 +353,17 @@ async function closeBarSession(sessionId, payload = {}) {
     await evening(client,sessionId);
     if ((await settings(client)).enabled) {
       const open = await openAccounts(client,sessionId);
-      if (open.some(a => a.guest)) fail('Offene Gastabrechnungen müssen vor dem Beenden bezahlt werden.',409);
-      if (open.length && payload.writeBar !== true) fail('Offene Getränkeabrechnungen zuerst bearbeiten.',409);
-      if (open.length) {
-        const expected = open.map(a => [a.id,a.revision]).sort((a,b) => a[0]-b[0]);
+      const payable = open.filter(a=>a.balanceCents>0);
+      if (payable.some(a => a.guest)) fail('Offene Gastabrechnungen müssen vor dem Beenden bezahlt werden.',409);
+      if (payable.length && payload.writeBar !== true) fail('Offene Getränkeabrechnungen zuerst bearbeiten.',409);
+      if (payable.length) {
+        const expected = payable.map(a => [a.id,a.revision]).sort((a,b) => a[0]-b[0]);
         if (JSON.stringify(payload.barRevisions) !== JSON.stringify(expected)) fail('Getränkeabrechnungen wurden geändert. Bitte erneut prüfen.',409);
       }
       for (const a of open) {
-        await setStatus(client,a.id,'written');
-        await audit(client,sessionId,a.id,'write-on-close',{balanceCents:a.balanceCents});
+        const hasDebt=a.balanceCents>0;
+        await setStatus(client,a.id,hasDebt?'written':'paid');
+        await audit(client,sessionId,a.id,hasDebt?'write-on-close':'settle-on-close',{balanceCents:a.balanceCents});
       }
     }
     await client.query('UPDATE sessions SET closed_at=COALESCE(closed_at,NOW()),updated_at=NOW() WHERE id=$1',[sessionId]);
@@ -349,12 +384,13 @@ async function monthlyBar(month, testMode = false) {
     const accounts = (await client.query(accountQuery + " WHERE (s.game_type='Test')=$2 AND to_char(s.played_on,'YYYY-MM')=$1",[month,testMode])).rows;
     const valueCents = drinks.reduce((n,d)=>n+d.valueCents,0);
     const paidCents = accounts.reduce((n,a)=>n+Math.min(a.totalCents,Math.max(0,a.allocatedCents)),0);
+    const creditCents = accounts.reduce((n,a)=>n+Math.max(0,-a.balanceCents),0);
     const { receipts, oldPayments } = (await client.query(`
-      SELECT (SELECT COALESCE(SUM(amount_cents),0)::int FROM bar_payments bp JOIN bar_accounts ba ON ba.id=bp.account_id JOIN sessions bs ON bs.id=ba.session_id WHERE (bs.game_type='Test')=$2 AND to_char(paid_at AT TIME ZONE 'Europe/Berlin','YYYY-MM')=$1) receipts,
+      SELECT (SELECT COALESCE(SUM(amount_cents),0)::int FROM bar_payments bp JOIN bar_accounts ba ON ba.id=bp.account_id JOIN sessions bs ON bs.id=ba.session_id WHERE bp.voided_at IS NULL AND (bs.game_type='Test')=$2 AND to_char(paid_at AT TIME ZONE 'Europe/Berlin','YYYY-MM')=$1) receipts,
         (SELECT COALESCE(SUM(al.cash_cents),0)::int FROM bar_allocations al JOIN bar_payments p ON p.id=al.payment_id
          JOIN bar_accounts a ON a.id=al.account_id JOIN sessions s ON s.id=a.session_id
-         WHERE (s.game_type='Test')=$2 AND to_char(p.paid_at AT TIME ZONE 'Europe/Berlin','YYYY-MM')=$1 AND to_char(s.played_on,'YYYY-MM')<$1) AS "oldPayments"`,[month,testMode])).rows[0];
-    return { month, test: testMode, drinks, count:drinks.reduce((n,d)=>n+d.count,0), valueCents, paidCents, openCents:valueCents-paidCents, oldPaymentsCents:oldPayments, receiptsCents:receipts };
+         WHERE p.voided_at IS NULL AND (s.game_type='Test')=$2 AND to_char(p.paid_at AT TIME ZONE 'Europe/Berlin','YYYY-MM')=$1 AND to_char(s.played_on,'YYYY-MM')<$1) AS "oldPayments"`,[month,testMode])).rows[0];
+    return { month, test: testMode, drinks, count:drinks.reduce((n,d)=>n+d.count,0), valueCents, paidCents, openCents:valueCents-paidCents, creditCents, oldPaymentsCents:oldPayments, receiptsCents:receipts };
   });
 }
 
@@ -405,7 +441,7 @@ async function deleteTestBarHistory(client, sessionId, accounts) {
     const remaining = removed.has(payment.accountId) ? [] : remainingTestAllocations(allocations,removed);
     await client.query('DELETE FROM bar_allocations WHERE payment_id=$1',[payment.id]);
     if (!remaining.length) {
-      await client.query("DELETE FROM bar_actions WHERE action='pay' AND details->>'paymentId'=$1",[String(payment.id)]);
+      await client.query("DELETE FROM bar_actions WHERE action IN ('pay','cancel-payment') AND details->>'paymentId'=$1",[String(payment.id)]);
       await client.query('DELETE FROM bar_payments WHERE id=$1',[payment.id]);
       continue;
     }

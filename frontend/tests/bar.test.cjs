@@ -92,3 +92,17 @@ test('settled accounts can be unlocked and corrected in closed evenings without 
   assert.doesNotMatch(reopened,/data-bar-drink="beer" disabled/);
   assert.match(reopened,/id="barPay"/);
 });
+
+test('payment history exposes cancellation only for an open account and separates credit in the monthly report',()=>{
+  const payment={id:1,amountCents:600,givenCents:1000,paidAt:'2026-12-19T20:00:00Z',voidedAt:null};
+  ctx.escapeHtml=String;
+  assert.match(ctx.barPaymentHistory({payments:[payment]},true),/data-bar-cancel-payment="1"/);
+  assert.doesNotMatch(ctx.barPaymentHistory({payments:[payment]},false),/Zahlung stornieren/);
+  assert.match(ctx.barPaymentHistory({payments:[{...payment,voidedAt:'2026-12-20'}]},true),/Storniert/);
+  assert.doesNotMatch(ctx.barPaymentHistory({payments:[{...payment,voidedAt:'2026-12-20'}]},true),/Zahlung stornieren/);
+  assert.ok(ctx.barFinanceRows({creditCents:600}).some(row=>row[0].includes('Guthaben')&&row[1]===600));
+});
+test('closing does not ask to write off zero balances or credits',async()=>{
+  ctx.api=async()=>({accounts:[{id:1,status:'open',balanceCents:-600},{id:2,status:'open',balanceCents:0}]});
+  assert.equal(Object.keys(await ctx.barCloseConfirmation(1)).length,0);
+});

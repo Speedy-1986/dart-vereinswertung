@@ -87,3 +87,8 @@
 .bar-account:focus { outline:none; }
 .bar-account + .bar-people { margin-top:14px; }
 .bar-test-toggle { color:var(--red); margin-top:8px; }
+
+.bar-payment-history { border:1px solid var(--line); border-radius:8px; padding:10px; margin:12px 0; }
+.bar-payment-history summary { cursor:pointer; font-weight:750; }
+.bar-payment-row { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:10px 0; border-top:1px solid var(--line); }
+.bar-payment-row:first-of-type { margin-top:10px; }
