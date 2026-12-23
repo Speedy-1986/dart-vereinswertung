@@ -252,10 +252,51 @@ async function refreshLive() {
   finally { clearTimeout(timeout); liveLoading = false; paintLive(); }
 }
 
+let takeoverPrompt=null;
+function closeTakeoverPrompt(){
+ if(!takeoverPrompt)return;
+ takeoverPrompt.close();takeoverPrompt.remove();takeoverPrompt=null;
+}
+function showTakeoverPrompt(match,plan){
+ const request=match?.takeoverRequest;
+ if(!request||request.status==='denied'||request.status==='cancelled'||Date.now()>=request.expiresAt){closeTakeoverPrompt();return;}
+ if(request.status==='approved'){
+  if(takeoverPrompt&&takeoverPrompt.dataset.requestId===request.id){
+   takeoverPrompt.querySelector('[data-takeover-message]').textContent='Übernahme freigegeben. Das andere Board übernimmt den Spielstand.';
+   takeoverPrompt.querySelectorAll('button').forEach(button=>button.disabled=true);
+  }
+  return;
+ }
+ if(request.status!=='pending')return;
+ if(takeoverPrompt?.dataset.requestId===request.id){
+  takeoverPrompt.querySelector('[data-takeover-time]').textContent=`Noch ${Math.max(1,Math.ceil((request.expiresAt-Date.now())/1000))} s Zeit für einen Widerspruch.`;return;
+ }
+ closeTakeoverPrompt();
+ const dialog=document.createElement('dialog');dialog.className='takeover-request-banner';dialog.dataset.requestId=request.id;
+ dialog.innerHTML=`<strong data-takeover-message>${escapeHtml(tournamentBoardName(request.targetBoardId))} möchte dieses Spiel übernehmen.</strong><p data-takeover-time>Noch ${Math.max(1,Math.ceil((request.expiresAt-Date.now())/1000))} s Zeit für einen Widerspruch.</p><div class="takeover-request-actions"><button type="button" class="button secondary" data-takeover-response="denied">Widersprechen</button><button type="button" class="button" data-takeover-response="approved">Übernahme erlauben</button></div>`;
+ let answering=false;
+ const respond=async response=>{
+  if(answering)return;answering=true;dialog.querySelectorAll('button').forEach(button=>button.disabled=true);
+  try{
+   if(response==='approved'){
+    await flushLiveQueue();
+    if(Object.values(liveQueue).some(item=>item.boardId===request.sourceBoardId&&!item.blocked))throw new Error('Bitte warte, bis die letzten Würfe synchronisiert sind.');
+   }
+   await api(`/sessions/${state.activeSession.id}/tournament`,{method:'PUT',body:JSON.stringify({action:'respondTakeover',matchId:match.id,boardId:request.sourceBoardId,requestId:request.id,response,revision:plan.revision,clientId:boardClientId()})});
+   if(response==='denied'){closeTakeoverPrompt();showToast('Übernahme abgelehnt. Das Spiel kann fortgesetzt werden.');}
+   else{dialog.querySelector('[data-takeover-message]').textContent='Übernahme freigegeben. Das andere Board übernimmt den Spielstand.';dialog.querySelector('[data-takeover-time]').textContent='';}
+  }catch(error){showToast(error.message);answering=false;dialog.querySelectorAll('button').forEach(button=>button.disabled=false);}
+ };
+ dialog.querySelectorAll('[data-takeover-response]').forEach(button=>button.onclick=()=>respond(button.dataset.takeoverResponse));
+ dialog.addEventListener('cancel',event=>{event.preventDefault();void respond('denied');});
+ document.body.appendChild(dialog);takeoverPrompt=dialog;dialog.showModal();
+}
+
 let tournamentRefreshPending=false;
 async function refreshTournamentBoardStatus(){
   const session=state.activeSession,scoring=state.scoring,boardId=state.activeBoardId;
-  if(!session?.tournament||!boardId||tournamentRefreshPending)return;
+  if(!session?.tournament||!boardId||state.tab!=='boards'){closeTakeoverPrompt();return;}
+  if(tournamentRefreshPending)return;
   if(!scoring&&(state.tab!=='boards'||tournamentBoardActionBusy))return;
   if(scoring&&(!scoring.tournamentMatchId||scoring.transferredToBoardId))return;
   tournamentRefreshPending=true;
@@ -265,12 +306,14 @@ async function refreshTournamentBoardStatus(){
     if(scoring){
       const match=plan?.matches.find(m=>m.id===scoring.tournamentMatchId);
       if(match&&match.boardId!==scoring.boardId){
+        closeTakeoverPrompt();
         scoring.transferredToBoardId=match.boardId;
         for(const [key,item] of Object.entries(liveQueue))if(item.boardId===boardId&&item.runId===scoring.liveRunId)delete liveQueue[key];
         storeLiveQueue();persistScoringState();render();
-      }
+      }else showTakeoverPrompt(match,plan);
       return;
     }
+    showTakeoverPrompt(plan?.matches.find(m=>m.status==='active'&&m.boardId===boardId),plan);
     if(plan?.revision!==session.tournament.revision&&!tournamentBoardActionBusy){
       const selected=state.tournamentBoardSelection?.[tournamentBoardKey(boardId)];
       if(selected&&state.tournamentManualDrafts?.[`${session.id}:${selected.matchId}`]?.dirty)return;
