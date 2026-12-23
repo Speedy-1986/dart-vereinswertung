@@ -115,3 +115,13 @@ test('Transferred tournament leg stops old tablet publishing and renders the tak
  assert.deepEqual(JSON.parse(h.storage.get('dartLiveOutbox')),{});
  c.queueLiveScoring();assert.deepEqual(JSON.parse(h.storage.get('dartLiveOutbox')),{});
 });
+
+
+test('Manually selected tournament match follows a board transfer, other board selections remain',()=>{
+ const {context:c}=harness();
+ const old=[{boardId:1,sessionId:8,tournamentMatchId:'g1'},{boardId:3},{boardId:4,sessionId:9,tournamentMatchId:'g1'}];
+ const fresh=[{boardId:2,sessionId:8,tournamentMatchId:'g1'},{boardId:1,sessionId:8,tournamentMatchId:'g2'},{boardId:3},{boardId:4,sessionId:9,tournamentMatchId:'g1'}];
+ assert.deepEqual([...c.followTransferredMatches(old,fresh,new Set([1,3]))].sort(),[2,3]);
+ assert.deepEqual([...c.followTransferredMatches(old,fresh,new Set([3,4]))].sort(),[3,4]);
+ assert.deepEqual([...c.followTransferredMatches(old,old,new Set([1]))],[1]);
+});

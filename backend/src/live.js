@@ -103,6 +103,7 @@ async function listLive() {
     ORDER BY s.played_on DESC,s.id,b.board_number`)).rows;
   const live = rows.map(({ scoring: s, names, teams, ...row }) => ({ ...row,
     roundNumber: s.roundIndex + 1, legNumber: s.legIndex + 1, target: s.target,
+    tournamentMatchId: s.tournamentMatchId || null,
     currentMemberId: s.legComplete ? null : s.players[s.currentPlayerIndex]?.memberId,
     winnerMemberId: s.winnerMemberId || null,
     players: s.players.map(p => ({ memberId: p.memberId, name: teams?.[p.memberId]?.name || names[p.memberId] || 'Spieler',
@@ -131,17 +132,23 @@ async function listLive() {
 }
 
 function mergeTournamentLive(live, matches) {
-  const boards = new Map(live.map(row => [row.boardId, row]));
+  // A transfer can commit between the two SELECTs. Use the latest tournament
+  // assignment to discard a snapshot that still refers to the previous board.
+  const assignments = new Map(matches.filter(row => row.match.id).map(row => [`${row.sessionId}:${row.match.id}`, row.boardId]));
+  const boards = new Map(live.filter(row => {
+    const assigned = assignments.get(`${row.sessionId}:${row.tournamentMatchId}`);
+    return assigned === undefined || assigned === row.boardId;
+  }).map(row => [row.boardId, row]));
   for (const {match, names, slots, ...board} of matches) {
     const current = boards.get(board.boardId);
     const size = slots / 2 ** match.round;
     const phase = match.thirdPlace ? 'Spiel um Platz 3' : match.phase === 'group' ? 'Gruppe ' + (match.group + 1)
       : ({2:'Finale',4:'Halbfinale',8:'Viertelfinale',16:'Achtelfinale'})[size] || 'Runde der ' + size;
     if (current?.status === 'active') {
-      boards.set(board.boardId, {...current, phase});
+      boards.set(board.boardId, {...current, phase, tournamentMatchId: current.tournamentMatchId || match.id});
       continue;
     }
-    boards.set(board.boardId, {...board, status:match.status, legScore:match.wins,
+    boards.set(board.boardId, {...board, tournamentMatchId:match.id, status:match.status, legScore:match.wins,
       phase, bestOf:2*match.legsToWin-1, winnerMemberId:match.winner,
       players:match.players.map((memberId,i)=>({memberId,name:names[i]}))});
   }

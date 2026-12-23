@@ -6,6 +6,10 @@ Vereinsdaten eintragen. GitHub Actions übernimmt nach einem Merge in main
 alle Einträge nach der höchsten bereits veröffentlichten regulären Release-Version bis zur aktuellen
 Version. Ein Tag allein gilt nicht als veröffentlichtes Release.
 
+## 20261223-04
+
+- Die Live-Ansicht folgt einer manuell ausgewählten Turnierpartie bei einer Boardübernahme automatisch zum neuen Board. Veraltete Live-Spielstände werden beim Wechsel ausgeblendet.
+
 ## 20261223-03
 
 - Eine Boardübernahme wird zunächst am bisherigen Tablet angefragt. Der Bediener kann zustimmen oder widersprechen. Ohne Antwort ist die Übernahme nach 20 Sekunden möglich. Eine abgelehnte oder abgebrochene Anfrage überträgt keinen Spielstand.
