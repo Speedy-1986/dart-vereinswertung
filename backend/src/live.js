@@ -42,10 +42,16 @@ async function saveLive(boardId, payload) {
   validateLive(boardId, payload);
   return withTransaction(async client => {
     const board = (await client.query(`SELECT b.id, s.closed_at, s.score_target, s.game_type, s.id AS session_id
-      FROM boards b JOIN sessions s ON s.id=b.session_id WHERE b.id=$1 FOR UPDATE OF b`, [boardId])).rows[0];
+      FROM boards b JOIN sessions s ON s.id=b.session_id WHERE b.id=$1 FOR UPDATE OF s,b`, [boardId])).rows[0];
     if (!board) fail('Board nicht gefunden', 404);
     if (board.closed_at) fail('Spielabend ist abgeschlossen', 409);
     if (Number(board.score_target) !== payload.snapshot.scoring.target) fail('Spielmodus stimmt nicht überein');
+    const matchId=payload.snapshot.scoring.tournamentMatchId;
+    if(matchId){
+      const plan=(await client.query('SELECT data FROM tournaments WHERE session_id=$1',[board.session_id])).rows[0]?.data;
+      const match=plan?.matches.find(m=>m.id===matchId);
+      if(!match||match.boardId!==boardId||match.roundIndex!==payload.snapshot.scoring.roundIndex)fail('Dieses Spiel wurde auf ein anderes Board übernommen.',409);
+    }
     const lock = (await client.query('SELECT client_id FROM board_locks WHERE board_id=$1 FOR UPDATE', [boardId])).rows[0];
     if (lock?.client_id !== payload.clientId) fail('Board wurde auf einem anderen Gerät übernommen. Live-Übertragung angehalten.', 409);
     const old = (await client.query('SELECT * FROM live_boards WHERE board_id=$1 FOR UPDATE', [boardId])).rows[0];

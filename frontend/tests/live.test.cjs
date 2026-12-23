@@ -103,3 +103,15 @@ test('Cancelling the second overwrite confirmation preserves the saved game', as
   assert.equal(h.writes.length, 0);
   assert.equal(cleared, false);
 });
+
+test('Transferred tournament leg stops old tablet publishing and renders the takeover alert',async()=>{
+ const h=harness(),c=h.context;
+ h.state.activeSession={id:9,tournament:{config:{freeBoards:true},revision:1}};
+ h.state.scoring.tournamentMatchId='g1';h.state.scoring.boardId=1;
+ c.persistScoringState=()=>{};let rendered=false;c.render=()=>{rendered=true;};
+ c.api=async url=>{assert.equal(url,'/sessions/9/tournament');return {matches:[{id:'g1',boardId:2}]};};
+ c.queueLiveScoring();assert.equal(Object.keys(JSON.parse(h.storage.get('dartLiveOutbox'))).length,1);
+ await c.refreshTournamentBoardStatus();assert.equal(h.state.scoring.transferredToBoardId,2);assert.equal(rendered,true);
+ assert.deepEqual(JSON.parse(h.storage.get('dartLiveOutbox')),{});
+ c.queueLiveScoring();assert.deepEqual(JSON.parse(h.storage.get('dartLiveOutbox')),{});
+});

@@ -2470,3 +2470,24 @@ tbody tr:last-child td {
   .tournament-history summary > :nth-child(2) { max-width:30%; text-align:right; }
   .history-toggle { flex-shrink:0; }
 }
+
+.scoring-transfer-banner {
+  background: #a52a2a;
+  color: #fff;
+  font-weight: 800;
+  padding: 1rem;
+  border-radius: 8px;
+  margin-bottom: 1rem;
+}
+
+.scoring-page.is-chalk-view.is-transferred {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.scoring-transfer-frozen {
+  flex: 1;
+  min-height: 0;
+  opacity: .65;
+  pointer-events: none;
+}
+
+.scoring-transfer-frozen .scoring-controls { display: none; }

@@ -132,3 +132,14 @@ test('third place has its own bracket card and semifinal loser placeholders',()=
  assert.equal(t.matches.at(-1).legsToWin,3);
  assert.throws(()=>createTournament([1,2,3],{groupCount:1,koSlots:2,groupLegs:1,koLegs:[2],thirdPlace:true},[1]),/Halbfinale/);
 });
+
+test('Free board mode displays all matches, remote active status and takeover action',()=>{
+ const {c,session}=context();session.id=1;session.boards=[{id:1,boardNumber:1,scores:[]},{id:2,boardNumber:2,scores:[]}];session.tournament.config.freeBoards=true;
+ const first=session.tournament.matches[0],second=session.tournament.matches.find(m=>m.group===1);
+ first.status='active';first.boardId=1;first.bullWinner=first.players[0];first.roundIndex=0;second.boardId=null;
+ assert.equal(c.tournamentBoardMatches(1).length,c.tournamentBoardMatches(2).length);
+ assert.equal(c.selectTournamentBoardMatch(2,first.id,()=>true),true);
+ const remote=c.tournamentBoardCards(session.boards[1]);assert.match(remote,/Läuft auf Board 1/);assert.match(remote,/>Übernehmen<\/button>/);assert.ok(!remote.includes('data-t-manual="'+first.id+'"'));
+ assert.equal(c.selectTournamentBoardMatch(2,second.id,()=>true),true);
+ assert.match(c.tournamentBoardCards(session.boards[1]),/Ausbullen gewonnen/);
+});

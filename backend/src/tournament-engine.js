@@ -18,19 +18,20 @@ function createTournament(ids, config, boards) {
   if(!boards.length) fail('Bitte zuerst mindestens ein Board anlegen.');
   const depth=Math.log2(koSlots);
   const thirdPlace=config.thirdPlace===true;
+  const freeBoards=config.freeBoards===true;
   if(thirdPlace&&koSlots<4)fail('Für Platz 3 ist ein Halbfinale erforderlich.');
   if(!Number.isInteger(groupLegs)||groupLegs<1||groupLegs>20||!Array.isArray(koLegs)||koLegs.length!==depth||koLegs.some(n=>!Number.isInteger(n)||n<1||n>20)) fail('Legs bis zum Sieg müssen zwischen 1 und 20 liegen.');
   let groups=config.groups || Array.from({length:groupCount},()=>[]);
   if(!config.groups) shuffled(ids).forEach((id,i)=>groups[i%groupCount].push(id));
   const flat=groups.flat();
   if(groups.length!==groupCount||groups.some(g=>!Array.isArray(g)||g.length<3)||flat.length!==ids.length||new Set(flat).size!==ids.length||flat.some(id=>!ids.includes(id))) fail('Jeder Teilnehmer muss genau einer Gruppe angehören; mindestens drei pro Gruppe.');
-  const t={config:{groupCount,koSlots,groupLegs,koLegs,thirdPlace},groups,matches:[],revision:1};
+  const t={config:{groupCount,koSlots,groupLegs,koLegs,thirdPlace,freeBoards},groups,matches:[],revision:1};
   let seq=1;
   groups.forEach((g,gi)=>{
     // Circle method: one round per rotation, each pairing exactly once.
     const ring=[...g];if(ring.length%2)ring.push(null);
     for(let r=0;r<ring.length-1;r++) {
-      for(let i=0;i<ring.length/2;i++) if(ring[i]!=null&&ring[ring.length-1-i]!=null) t.matches.push({id:'g'+seq++,phase:'group',group:gi,round:r,players:[ring[i],ring[ring.length-1-i]],boardId:boards[gi%boards.length],legsToWin:groupLegs,status:'pending',wins:[0,0]});
+      for(let i=0;i<ring.length/2;i++) if(ring[i]!=null&&ring[ring.length-1-i]!=null) t.matches.push({id:'g'+seq++,phase:'group',group:gi,round:r,players:[ring[i],ring[ring.length-1-i]],boardId:freeBoards?null:boards[gi%boards.length],legsToWin:groupLegs,status:'pending',wins:[0,0]});
       ring.splice(1,0,ring.pop());
     }
   });
@@ -45,14 +46,14 @@ function createTournament(ids, config, boards) {
     for(let i=0;i<count;i++) {
       const id=`k${round}-${i}`;
       const sources=round===0?[seeds[i],seeds[koSlots-1-i]]:[{winner:previous[i*2]},{winner:previous[i*2+1]}];
-      t.matches.push({id,phase:'ko',round,sources,players:[null,null],boardId:boards[i%boards.length],legsToWin:koLegs[round],status:'pending',wins:[0,0]});current.push(id);
+      t.matches.push({id,phase:'ko',round,sources,players:[null,null],boardId:freeBoards?null:boards[i%boards.length],legsToWin:koLegs[round],status:'pending',wins:[0,0]});current.push(id);
     }
     previous=current;
   }
   if(thirdPlace){
     const final=t.matches.at(-1);
     t.matches.push({...final,id:'third',thirdPlace:true,players:[null,null],wins:[0,0],
-      sources:final.sources.map(source=>({...source,loser:true})),boardId:boards[1]??boards[0]});
+      sources:final.sources.map(source=>({...source,loser:true})),boardId:freeBoards?null:(boards[1]??boards[0])});
   }
   return refresh(t);
 }
@@ -110,9 +111,11 @@ function updateTournamentPlan(t, config, boards) {
     if(next.phase==='ko' && resized) return next;
     const prev=t.matches.find(m=>m.id===next.id);
     if(!prev) return next;
-    if(prev.legsToWin===next.legsToWin) return prev;
+    const assigned = prev.status==='pending' && Boolean(prior.freeBoards)!==plan.config.freeBoards
+      ? {...prev,boardId:next.boardId} : prev;
+    if(prev.legsToWin===next.legsToWin) return assigned;
     if(prev.status!=='pending') fail('Das Format einer begonnenen Runde ist gesperrt.');
-    return {...prev,legsToWin:next.legsToWin};
+    return {...assigned,legsToWin:next.legsToWin};
   });
   return refresh({...t,config:plan.config,matches});
 }
