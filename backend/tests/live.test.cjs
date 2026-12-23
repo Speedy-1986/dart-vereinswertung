@@ -45,12 +45,12 @@ test('Overwrite refuses a snapshot that changed while the dialog was open', asyn
 
 test('manual tournament scores replace finished snapshots but never active scoring',()=>{
  const {mergeTournamentLive}=require('../src/live');
- const row={boardId:1,slots:8,names:['A','B'],match:{players:[1,2],phase:'group',group:0,round:0,status:'active',wins:[0,1],legsToWin:2}};
+ const row={boardId:1,sessionId:1,slots:8,names:['A','B'],match:{id:'g1',players:[1,2],phase:'group',group:0,round:0,status:'active',wins:[0,1],legsToWin:2}};
  const [manual]=mergeTournamentLive([], [row]);
- assert.deepEqual(manual.legScore,[0,1]);
+ assert.deepEqual(manual.legScore,[0,1]);assert.equal(manual.tournamentMatchId,'g1');
  assert.equal(manual.phase,'Gruppe 1');
  const active={boardId:1,status:'active'};
- assert.deepEqual(mergeTournamentLive([active],[row]),[{...active,phase:'Gruppe 1'}]);
+ assert.deepEqual(mergeTournamentLive([active],[row]),[{...active,phase:'Gruppe 1',tournamentMatchId:'g1'}]);
  row.match.wins=[2,1];row.match.status='done';
  const result=mergeTournamentLive([{boardId:1,status:'finished'}],[row]);
  assert.equal(result.length,1);assert.deepEqual(result[0].legScore,[2,1]);
@@ -89,4 +89,12 @@ test('Team snapshot and observer use the persisted starting member and support o
   }
   const invalid = payload(); invalid.snapshot.scoring.players[0].startingThrowerIndex = -1;
   assert.throws(() => live.validateLive(1, invalid));
+});
+
+
+test('A stale snapshot on the previous board is discarded when the same match is transferred',()=>{
+ const {mergeTournamentLive}=require('../src/live');
+ const stale={boardId:1,sessionId:7,status:'active',tournamentMatchId:'g1'};
+ const row={boardId:2,sessionId:7,slots:8,names:['A','B'],match:{id:'g1',players:[1,2],phase:'group',group:0,round:0,status:'active',wins:[1,0],legsToWin:2}};
+ const result=mergeTournamentLive([stale],[row]);assert.equal(result.length,1);assert.equal(result[0].boardId,2);assert.equal(result[0].tournamentMatchId,'g1');
 });

@@ -238,14 +238,27 @@ function paintLive() {
   }).join('') || `<div class="empty-state">${visibleRows.length ? 'Wähle mindestens ein Board aus.' : 'Aktuell werden keine Spiele übertragen. Starte das Scoring oder speichere ein Turnierergebnis.'}</div>`;
 }
 
+function followTransferredMatches(previousRows, nextRows, selection) {
+  const destinations = new Map(nextRows.filter(row => row.tournamentMatchId)
+    .map(row => [`${row.sessionId}:${row.tournamentMatchId}`, row.boardId]));
+  const moved = previousRows.filter(row => row.tournamentMatchId && selection.has(row.boardId))
+    .map(row => ({from: row.boardId, to: destinations.get(`${row.sessionId}:${row.tournamentMatchId}`)}))
+    .filter(({from,to}) => to !== undefined && to !== from);
+  const updated = new Set(selection);
+  moved.forEach(({from}) => updated.delete(from));
+  moved.forEach(({to}) => updated.add(to));
+  return updated;
+}
+
 async function refreshLive() {
   if (liveLoading || state.tab !== 'live') return;
   liveLoading = true;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8000);
   try {
-    liveRows = await api('/live', { signal: controller.signal });
-    if (!liveSelectionChanged) liveSelection = new Set(liveRows.map(row => row.boardId));
+    const nextRows = await api('/live', { signal: controller.signal });
+    liveSelection = liveSelectionChanged ? followTransferredMatches(liveRows, nextRows, liveSelection) : new Set(nextRows.map(row => row.boardId));
+    liveRows = nextRows;
     liveViewError = '';
     liveLastRefresh = new Date();
   } catch { liveViewError = 'Verbindung unterbrochen – die angezeigten Stände sind möglicherweise veraltet.'; }
