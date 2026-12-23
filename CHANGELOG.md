@@ -6,6 +6,10 @@ Vereinsdaten eintragen. GitHub Actions übernimmt nach einem Merge in main
 alle Einträge nach der höchsten bereits veröffentlichten regulären Release-Version bis zur aktuellen
 Version. Ein Tag allein gilt nicht als veröffentlichtes Release.
 
+## 20261223-01
+
+- Team-Spiel und Teams-Turnier: Die Wurfreihenfolge rotiert legübergreifend durch alle Teammitglieder. Das Ausbullen bestimmt das erste Team im Turnier. Live-Ansicht und Wiederaufnahme berücksichtigen die Rotation.
+
 ## 20261220-07
 
 - Das geteilte Bild der Theken-Monatsabrechnung verwendet denselben Kopfbereich wie Ranking-Bilder, einschließlich Abteilungsname, Vereinsname und Vereinslogo.

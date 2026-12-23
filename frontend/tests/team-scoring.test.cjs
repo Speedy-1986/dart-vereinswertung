@@ -65,16 +65,39 @@ test('Unequal two/three member rosters alternate teams and rotate independently 
   assert.equal(c.state.scoring.history[3].throwerName, 'T2S2');
 });
 
-test('Leg starters rotate 0/1/0 and every new leg starts each roster at its first member', async () => {
+test('Every leg rotates through the interleaved team members in training and tournaments', async () => {
+  for (const bullWinner of [null, 101, 102]) {
+    const c = harness();
+    const round = c.state.boardDrafts[7][0];
+    c.state.activeSession.players[1].roster.pop();
+    if (bullWinner) c.state.activeSession.gameType = 'Teams-Turnier';
+    const match = bullWinner ? { id: 'match', roundIndex: 0, bullWinner } : null;
+    const order = bullWinner === 102 ? ['T2S1', 'T1S1', 'T2S2', 'T1S2'] : ['T1S1', 'T2S1', 'T1S2', 'T2S2'];
+    for (let leg = 0; leg < 8; leg++) {
+      await c.startScoring(7, match);
+      assert.equal(c.state.scoring.legIndex, leg);
+      const names = Array.from({ length: 8 }, () => visit(c).playerName);
+      assert.deepEqual(names, Array.from({ length: 8 }, (_, i) => order[(leg + i) % order.length]));
+      round.players[0].stats[leg].won = true;
+    }
+  }
+});
+
+test('Unequal roster lengths advance independently across legs, including undo and recovery', async () => {
   const c = harness();
-  const round = c.state.boardDrafts[7][0];
-  for (let leg = 0; leg < 3; leg++) {
+  const beginnings = ['T1S1', 'T2S1', 'T1S2', 'T2S2', 'T1S1', 'T2S3', 'T1S2', 'T2S1'];
+  for (let leg = 0; leg < beginnings.length; leg++) {
     await c.startScoring(7);
     assert.equal(c.state.scoring.legIndex, leg);
-    assert.equal(c.state.scoring.currentPlayerIndex, leg % 2);
-    assert.equal(c.scoringThrower(c.currentScoringPlayer()).name, leg === 1 ? 'T2S1' : 'T1S1');
-    for (let i = 0; i < 5; i++) visit(c);
-    round.players[0].stats[leg].won = true;
+    assert.equal(c.scoringThrower(c.currentScoringPlayer()).name, beginnings[leg]);
+    assert.equal(visit(c).playerName, beginnings[leg]);
+    c.undoScoringVisit();
+    c.persistScoringState();
+    c.state.scoring = null;
+    assert.equal(await c.restoreScoringState(), true);
+    assert.equal(c.currentScoringPlayer().currentThrower.name, beginnings[leg]);
+    assert.equal(visit(c).playerName, beginnings[leg]);
+    c.state.boardDrafts[7][0].players[0].stats[leg].won = true;
   }
 });
 
