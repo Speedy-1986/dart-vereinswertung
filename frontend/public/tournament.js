@@ -115,8 +115,8 @@ function attachTournamentHandlers(){
    if(original.status==='done'){render();return;}
    if(remote&&!fresh.tournament.config.freeBoards){render();throw new Error('Dieses Spiel wurde einem anderen Board zugewiesen.');}
    if(remote){
-    if(!window.confirm(`Dieses Spiel läuft bereits auf ${tournamentBoardName(original.boardId)}.\n\nSpiel auf ${tournamentBoardName(boardId)} übernehmen? Der zuletzt gesicherte Spielstand wird übernommen und das bisherige Board informiert.`))return;
-    await tournamentChange({action:'takeover',matchId:id,boardId,sourceBoardId:original.boardId},true);
+    if(!window.confirm(`Dieses Spiel läuft bereits auf ${tournamentBoardName(original.boardId)}.\n\nÜbernahme anfragen? Das bisherige Board kann der Anfrage widersprechen.`))return;
+    if(!(await requestTournamentTakeover(original,boardId)))return;
     await loadSession(state.activeSession.id);
     original=state.activeSession.tournament.matches.find(m=>m.id===id);
     const saved=await api(`/boards/${boardId}/live`);
@@ -137,6 +137,39 @@ function attachTournamentHandlers(){
    await startScoring(boardId,m);
   }finally{tournamentBoardActionBusy=false;if(e.isConnected)e.disabled=false;}
  })));
+}
+async function requestTournamentTakeover(match,boardId){
+ const action={matchId:match.id,boardId,sourceBoardId:match.boardId};
+ let plan=await tournamentChange({action:'requestTakeover',...action},true);
+ const request=plan.matches.find(m=>m.id===match.id)?.takeoverRequest;
+ if(!request)throw new Error('Die Übernahmeanfrage konnte nicht erstellt werden.');
+ state.activeSession.tournament=plan;
+ const dialog=document.createElement('dialog');dialog.className='saved-leg-dialog takeover-wait-dialog';
+ dialog.innerHTML=`<h2>Übernahme angefragt</h2><p>${escapeHtml(tournamentBoardName(match.boardId))} kann der Übernahme widersprechen.</p><p data-takeover-wait role="status"></p><div class="saved-leg-actions"><button class="button secondary" type="button">Abbrechen</button></div>`;
+ let cancelled=false;
+ const cancel=()=>{cancelled=true;dialog.querySelector('button').disabled=true;};
+ dialog.querySelector('button').onclick=cancel;
+ dialog.addEventListener('cancel',event=>{event.preventDefault();cancel();});
+ document.body.appendChild(dialog);dialog.showModal();
+ const deadline=Date.now()+20000;
+ try{
+  while(true){
+   if(cancelled){await tournamentChange({action:'cancelTakeover',...action,requestId:request.id},true);showToast('Übernahmeanfrage abgebrochen.');return false;}
+   const current=plan.matches.find(m=>m.id===match.id),reply=current?.takeoverRequest;
+   if(current?.status!=='active'||current.boardId!==match.boardId||reply?.id!==request.id){showToast('Das Spiel wurde inzwischen geändert.');return false;}
+   if(reply.status==='denied'){showToast(`${tournamentBoardName(match.boardId)} hat der Übernahme widersprochen.`);return false;}
+   if(reply.status==='cancelled')return false;
+   if(reply.status==='approved'||Date.now()>=deadline){
+    dialog.querySelector('button').disabled=true;
+    await tournamentChange({action:'takeover',...action,requestId:request.id},true);
+    return true;
+   }
+   dialog.querySelector('[data-takeover-wait]').textContent=`Warte auf Antwort · ${Math.max(1,Math.ceil((deadline-Date.now())/1000))} s`;
+   await new Promise(resolve=>setTimeout(resolve,750));
+   plan=await api(`/sessions/${state.activeSession.id}/tournament`);
+   state.activeSession.tournament=plan;
+  }
+ }finally{dialog.close();dialog.remove();if(!state.scoring)render();}
 }
 function tournamentBoardKey(boardId) { return `${state.activeSession.id}:${boardId}`; }
 function selectTournamentBoardMatch(boardId, matchId, confirmChange = message => window.confirm(message)) {

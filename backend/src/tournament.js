@@ -1,6 +1,6 @@
 const {pool,withTransaction}=require('./db');
 const {correctMatch,correctionLocked}=require('./tournament-correction');
-const {takeOverMatch}=require('./tournament-transfer');
+const {takeOverMatch,requestTakeover,respondToTakeover,cancelTakeover,authorizeTakeover}=require('./tournament-transfer');
 const {isTournament,updateTournamentPlan,createTournament,refresh,fail}=require('./tournament-engine');
 async function migrateTournament(){await pool.query(`CREATE TABLE IF NOT EXISTS tournaments(session_id INTEGER PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE, data JSONB NOT NULL)`);}
 async function getTournament(sessionId){const r=await pool.query('SELECT data FROM tournaments WHERE session_id=$1',[sessionId]);return r.rows[0]?refresh(r.rows[0].data):null;}
@@ -10,11 +10,12 @@ async function changeTournament(sessionId,payload){return withTransaction(async 
  const old=(await c.query('SELECT data FROM tournaments WHERE session_id=$1',[sessionId])).rows[0]?.data;
  const current=old?.matches.find(m=>m.id===payload.matchId);
  const expected=payload.expectedMatch;
- const compatible=expected&&current&&['start','sync','takeover'].includes(payload.action)&&
+ const compatible=expected&&current&&['start','sync','requestTakeover'].includes(payload.action)&&
   ['boardId','roundIndex','status','bullWinner','legsToWin'].every(key=>(current[key]??null)===(expected[key]??null))&&
   JSON.stringify(current.players)===JSON.stringify(expected.players);
  if(payload.action==='start'&&current?.status==='active'&&payload.boardId!=null&&current.boardId!==payload.boardId)throw Object.assign(new Error('Dieses Spiel läuft bereits auf einem anderen Board. Bitte aktualisieren und übernehmen.'),{statusCode:409});
- if(old&&payload.revision!==old.revision&&!compatible)throw Object.assign(new Error('Der Spielplan wurde inzwischen geändert. Bitte neu laden.'),{statusCode:409});
+ const sameRequest=current?.takeoverRequest?.id===payload.requestId&&Boolean(payload.requestId)&&['respondTakeover','cancelTakeover','takeover'].includes(payload.action);
+ if(old&&payload.revision!==old.revision&&!compatible&&!sameRequest)throw Object.assign(new Error('Der Spielplan wurde inzwischen geändert. Bitte neu laden.'),{statusCode:409});
  const boards=(await c.query('SELECT id FROM boards WHERE session_id=$1 ORDER BY board_number',[sessionId])).rows.map(b=>b.id);
  let t=old&&refresh(old);
  if(payload.action==='reset'){
@@ -38,8 +39,16 @@ async function changeTournament(sessionId,payload){return withTransaction(async 
   const m=t.matches.find(m=>m.id===payload.matchId);if(!m)fail('Spiel nicht gefunden.');
   if(payload.action==='correct'){
    await correctMatch(c,t,payload,Number(s.score_target));
+  }else if(payload.action==='requestTakeover'){
+   if(!boards.includes(payload.boardId))fail('Board gehört nicht zum Abend.');
+   await requestTakeover(c,t,m,payload);
+  }else if(payload.action==='respondTakeover'){
+   await respondToTakeover(c,m,payload);
+  }else if(payload.action==='cancelTakeover'){
+   cancelTakeover(m,payload);
   }else if(payload.action==='takeover'){
    if(!t.config.freeBoards||!boards.includes(payload.boardId)||m.boardId!==payload.sourceBoardId)fail('Dieses Spiel wurde inzwischen anders zugewiesen. Bitte aktualisieren.');
+   authorizeTakeover(m,payload);
    await takeOverMatch(c,t,m,payload.boardId,payload.clientId);
   }else if(payload.action==='move'){
    if(t.config.freeBoards)fail('Bei freier Boardwahl werden Spiele erst beim Start zugewiesen.');
@@ -75,6 +84,7 @@ async function changeTournament(sessionId,payload){return withTransaction(async 
    if(Math.max(...wins)===m.legsToWin){m.status='done';m.winner=m.players[wins[0]>wins[1]?0:1];}
   }else fail('Unbekannte Turnieraktion.');
  }
+ for(const m of t.matches)if(m.status!=='active')delete m.takeoverRequest;
  t.revision=(old?.revision||0)+1;refresh(t);
  await c.query('INSERT INTO tournaments(session_id,data) VALUES($1,$2::jsonb) ON CONFLICT(session_id) DO UPDATE SET data=EXCLUDED.data',[sessionId,JSON.stringify(t)]);
  return t;

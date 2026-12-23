@@ -45,7 +45,26 @@ let pool,created=false;
  const snapshot={rounds:[round],scoring:{tournamentMatchId:am.id,boardId:a.id,boardNumber:1,roundIndex:0,legIndex:1,liveRunId:'run',liveRevision:3,target:501,currentPlayerIndex:1,players:am.players.map((memberId,i)=>({memberId,name:'P'+memberId,remaining:441-i,thrownDarts:3,visits:[{before:501,total:60+i,remaining:441-i}],startingThrowerIndex:i})),history:[]}};
  await live.saveLive(a.id,{clientId:'A',runId:'run',revision:3,status:'active',snapshot});
  const before=(await live.getLive(a.id)).snapshot;
- t=await changeTournament(session.id,{action:'takeover',matchId:am.id,boardId:b.id,sourceBoardId:a.id,clientId:'B',revision:t.revision,expectedMatch:t.matches.find(m=>m.id===am.id)});
+ const action={matchId:am.id,boardId:b.id,sourceBoardId:a.id,clientId:'B'};
+ const change=(name,extra={})=>changeTournament(session.id,{action:name,...action,revision:t.revision,expectedMatch:t.matches.find(m=>m.id===am.id),...extra});
+ const request=()=>change('requestTakeover');
+ const requestId=()=>t.matches.find(m=>m.id===am.id).takeoverRequest.id;
+ const respond=(response,extra={})=>change('respondTakeover',{requestId:requestId(),boardId:a.id,clientId:'A',response,...extra});
+ const transfer=()=>change('takeover',{requestId:requestId()});
+ await assert.rejects(change('takeover'),/anfrage/i);
+ t=await request();await assert.rejects(transfer(),/warten/);
+ await assert.rejects(respond('denied',{clientId:'B'}),/Board bitte zuerst/);
+ t=await respond('denied');await assert.rejects(transfer(),/widersprochen/);
+ assert.equal((await live.getLive(a.id)).status,'active');assert.equal((await getTournament(session.id)).matches.find(m=>m.id===am.id).boardId,a.id);
+ t=await request();t=await change('cancelTakeover',{requestId:requestId()});await assert.rejects(transfer(),/abgebrochen/);
+ t=await request();
+ if(teamGame){
+  // Simulate an unreachable source tablet without a 20-second test sleep.
+  const expired=t.matches.find(m=>m.id===am.id).takeoverRequest;expired.expiresAt=Date.now()-1;
+  await pool.query('UPDATE tournaments SET data=$1::jsonb WHERE session_id=$2',[JSON.stringify(t),session.id]);
+  await assert.rejects(respond('denied'),/abgelaufen/);
+ }else t=await respond('approved');
+ t=await transfer();
  const moved=t.matches.find(m=>m.id===am.id);assert.equal(moved.boardId,b.id);assert.equal(moved.roundIndex,1);assert.deepEqual(moved.wins,[1,0]);
  const saved=await live.getLive(b.id);assert.equal(saved.runId,'run');assert.equal(saved.snapshot.scoring.boardId,b.id);assert.equal(saved.snapshot.scoring.roundIndex,1);assert.equal(saved.snapshot.scoring.currentPlayerIndex,1);assert.deepEqual(saved.snapshot.scoring.players,before.scoring.players);assert.deepEqual(saved.snapshot.rounds[1],round);assert.equal(saved.snapshot.rounds[0].games.length,3);
  assert.equal((await live.getLive(a.id)).status,'cancelled');
@@ -63,5 +82,5 @@ let pool,created=false;
  // The old board may immediately start another match, without overwriting moved results.
  const next=t.matches.find(m=>m.status==='pending'&&m.phase==='group'&&!m.players.some(id=>am.players.includes(id)));assert.ok(next);t=await start(next,a,'A',t.revision);assert.equal(t.matches.find(m=>m.id===next.id).boardId,a.id);
  assert.equal((await getTournament(session.id)).matches.find(m=>m.id===am.id).boardId,b.id);
- console.log(gameType+' PASS: independent stale revisions, simultaneous match rejection, free assignment, live takeover, prior legs and special events preserved, old board blocked, continuation and ranking verified.');
+ console.log(gameType+' PASS: independent stale revisions, simultaneous match rejection, free assignment, takeover request, veto, cancel and approval/timeout, prior legs and special events preserved, old board blocked, continuation and ranking verified.');
 })().catch(err=>{console.error(err);process.exitCode=1;}).finally(async()=>{if(pool)await pool.end();if(created)await admin.query(`DROP DATABASE IF EXISTS "${database}"`);await admin.end();});
