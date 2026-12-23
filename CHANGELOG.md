@@ -6,6 +6,11 @@ Vereinsdaten eintragen. GitHub Actions übernimmt nach einem Merge in main
 alle Einträge nach der höchsten bereits veröffentlichten regulären Release-Version bis zur aktuellen
 Version. Ein Tag allein gilt nicht als veröffentlichtes Release.
 
+## 20261223-02
+
+- Turniere: optionale freie Boardwahl für den gesamten Spielplan. Laufende Spiele können nach Bestätigung auf ein anderes Board übernommen werden; das bisherige Scoring wird informiert und gesperrt.
+- Unabhängige Turnierspiele auf verschiedenen Boards blockieren sich bei Spielstart und Ergebnisübernahme nicht mehr durch die gemeinsame Spielplan-Version.
+
 ## 20261223-01
 
 - Team-Spiel und Teams-Turnier: Die Wurfreihenfolge rotiert legübergreifend durch alle Teammitglieder. Das Ausbullen bestimmt das erste Team im Turnier. Live-Ansicht und Wiederaufnahme berücksichtigen die Rotation.

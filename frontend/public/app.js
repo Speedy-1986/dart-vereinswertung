@@ -1,4 +1,4 @@
-const APP_VERSION = '20261223-01';
+const APP_VERSION = '20261223-02';
 const DESIGN_COLORS = [["bg", "Seitenhintergrund", "#f7f4f8"], ["panel", "Kacheln", "#fffdfc"], ["ink", "Haupttext", "#211628"], ["muted", "Dezenter Text", "#706476"], ["line", "Rahmen", "#ded3e2"], ["field", "Eingabefelder", "#ffffff"], ["club", "Hauptfarbe", "#5b2866"], ["club-dark", "Dunkle Hauptfarbe", "#35113d"], ["club-soft", "Helle Hauptfarbe", "#f1e9f4"], ["gold", "Gold / Hervorhebung", "#c49a38"], ["red", "Rot / Fehler", "#a33a32"], ["blue", "Blau", "#315f87"], ["header-text", "Kopfbereich", "#fffdf7"]];
 function designColor(key) {
   const fallback = DESIGN_COLORS.find(c => c[0] === key)[2];
@@ -1063,7 +1063,7 @@ function attachSessionOverviewHandlers() {
   });
 }
 
-function getStoredRounds(board) {
+function getStoredRounds(board, preserveRoundNumbers = false) {
   const hasPersistedRoundNumbers = (board.scores || []).some((score) => score.roundNumber !== undefined && score.roundNumber !== null);
   const roundGroups = new Map();
   const legToRoundGame = new Map();
@@ -1083,17 +1083,20 @@ function getStoredRounds(board) {
     });
   }
 
-  const rounds = [...roundGroups.entries()]
+  const indexedRounds = [...roundGroups.entries()]
     .sort(([a], [b]) => a - b)
-    .map(([roundNumber, games], roundIndex) => {
+    .map(([roundNumber, games], index) => {
+      const roundIndex=preserveRoundNumbers?roundNumber-1:index;
       const orderedGames = [...games.entries()]
         .sort(([a], [b]) => a - b)
         .map(([legNumber, players], gameIndex) => {
           legToRoundGame.set(Number(legNumber), { roundIndex, gameIndex, roundNumber });
           return players.sort((a, b) => (a.position || 0) - (b.position || 0));
         });
-      return createRoundGroupFromGames(orderedGames);
+      return {roundIndex,round:createRoundGroupFromGames(orderedGames)};
     });
+  const rounds=Array.from({length:indexedRounds.length?indexedRounds.at(-1).roundIndex+1:0},()=>({games:[1],players:[],specialEvents:[]}));
+  indexedRounds.forEach(({roundIndex,round})=>{rounds[roundIndex]=round;});
 
   for (const event of board.specialEvents || []) {
     const eventType = event.eventType === 'HIGH_FINISH' ? 'HIGH_FINISH' : ['180', '171', 'CHIPS'].includes(event.eventType) ? event.eventType : null;
@@ -1531,6 +1534,17 @@ function renderScoringPage() {
   syncLayoutMode();
   persistScoringState();
 
+  if(scoring.transferredToBoardId){
+    app.innerHTML=`<section class="scoring-page is-chalk-view is-transferred scoring-theme-${scoringTheme()}"><div class="scoring-transfer-banner" role="alert">Dieses Spiel wurde auf ${escapeHtml(tournamentBoardName(scoring.transferredToBoardId))} übernommen. Die Eingabe auf diesem Board wurde beendet.</div><button id="returnTransferredBoard" class="button secondary">Zurück zur Board Übersicht</button><div class="scoring-transfer-frozen" inert>${renderChalkboard()}</div></section>`;
+    document.querySelector('#returnTransferredBoard').onclick=async()=>{
+      state.scoring=null;clearScoringState();delete state.boardDrafts[scoring.boardId];
+      await exitScoringFullscreen();await releaseActiveBoardLock();state.activeBoardId=null;
+      try{await loadSession(state.activeSession.id);await loadBoardSessions();}
+      catch(error){showToast(error.message);}
+      finally{render();}
+    };
+    return;
+  }
   app.innerHTML = `
     <section class="scoring-page ${scoring.view === 'throw' ? '' : 'is-chalk-view'} scoring-theme-${scoringTheme()}">
       ${scoring.view === 'throw' ? '' : `
@@ -1936,7 +1950,7 @@ function evaluateScoringVisit(scoring, player) {
 function updateThrowPreview() {
   const scoring = state.scoring;
   const player = currentScoringPlayer();
-  if (!scoring || !player) return;
+  if (!scoring || !player || scoring.transferredToBoardId) return;
   const preview = evaluateScoringVisit(scoring, player);
   const remainingBox = document.querySelector('.remaining-box');
   const remainingLabel = document.querySelector('[data-remaining-label]');
@@ -2042,7 +2056,7 @@ function applyDartScore(score, finishKind) {
 function applyVisit() {
   const scoring = state.scoring;
   const player = currentScoringPlayer();
-  if (!scoring || !player) return;
+  if (!scoring || !player || scoring.transferredToBoardId) return;
 
   const evaluation = evaluateScoringVisit(scoring, player);
   const { darts, kinds, total, scoredTotal, remaining, bust, openedNow, actualUsedDarts } = evaluation;
@@ -2189,19 +2203,20 @@ function undoScoringVisit() {
 
 async function finishScoring() {
   const scoring = state.scoring;
-  if (!scoring) return;
+  if (!scoring || scoring.transferredToBoardId) return;
   applyScoringToBoardDraft();
   persistScoringState();
   const boardId = scoring.boardId;
   state.focusRoundIndex = scoring.roundIndex;
   state.scoring = null;
   state.activeBoardId = boardId;
+  if(scoring.tournamentMatchId)tournamentBoardActionBusy=true;
   render();
   showToast('Leg übernommen. Board wird gespeichert ...');
   try {
-    await saveBoardScores(boardId, { showMessage: false });
+    await saveBoardScores(boardId, { showMessage: false, scoring });
     if (scoring.tournamentMatchId) {
-      await tournamentChange({ action: 'sync', matchId: scoring.tournamentMatchId });
+      await tournamentChange({ action: 'sync', matchId: scoring.tournamentMatchId, boardId }, true);
       await loadSession(state.activeSession.id);
       render();
     }
@@ -2215,6 +2230,8 @@ async function finishScoring() {
     persistScoringState();
     render();
     showToast(`Leg nicht vollständig gespeichert: ${error.message}. Das Scoring bleibt zum erneuten Übernehmen erhalten.`, { duration: 10000 });
+  } finally {
+    if(scoring.tournamentMatchId)tournamentBoardActionBusy=false;
   }
 }
 
@@ -3027,17 +3044,24 @@ function chipsEventSignature(events) {
 }
 
 async function saveBoardScores(boardId, options = {}) {
-  const { showMessage = true } = options;
+  const { showMessage = true, scoring } = options;
   syncBoardDraftFromDom(boardId);
   const payload = collectBoardScores(boardId);
   payload.clientId = boardClientId();
+  if(scoring?.tournamentMatchId){payload.tournamentMatchId=scoring.tournamentMatchId;payload.liveRunId=scoring.liveRunId;}
   await api(`/boards/${boardId}/scores`, {
     method: 'PUT',
     body: JSON.stringify(payload)
   });
   const savedSession = await api(`/sessions/${state.activeSession.id}`);
   const savedBoard = savedSession.boards.find((board) => Number(board.id) === Number(boardId));
-  if (!savedBoard || chipsEventSignature(savedBoard.specialEvents) !== chipsEventSignature(payload.specialEvents)) {
+  const chipsSignature=(events,scores)=>{
+    if(!scoring?.tournamentMatchId)return chipsEventSignature(events);
+    const round=scoring.roundIndex+1;
+    const legs=[...new Set((scores||[]).filter(row=>Number(row.roundNumber)===round).map(row=>Number(row.legNumber)))].sort((a,b)=>a-b);
+    return chipsEventSignature((events||[]).filter(e=>Number(e.roundNumber)===round).map(e=>({...e,legNumber:legs.indexOf(Number(e.legNumber))+1})));
+  };
+  if (!savedBoard || chipsSignature(savedBoard.specialEvents,savedBoard.scores) !== chipsSignature(payload.specialEvents,payload.scores)) {
     throw new Error('Die gespeicherten Chips-Wertungen stimmen nicht mit dem Leg überein');
   }
   setActiveSession(savedSession);

@@ -51,3 +51,9 @@ test('third place can change during final until either lock applies',()=>{
  t.matches.at(-1).status='done';
  assert.throws(()=>changePlan(t,{thirdPlace:true}));
 });
+
+test('Free board selection unassigns only pending fixtures and preserves started games',()=>{
+ const t=fixture();t.matches[0].status='active';t.matches[0].roundIndex=0;
+ const free=changePlan(t,{freeBoards:true});assert.equal(free.matches[0].boardId,t.matches[0].boardId);assert.ok(free.matches.slice(1).every(m=>m.boardId===null));
+ const fixed=changePlan(free,{freeBoards:false});assert.ok(fixed.matches.every(m=>m.boardId!=null));assert.equal(fixed.matches[0].roundIndex,0);
+});

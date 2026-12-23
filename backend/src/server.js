@@ -787,12 +787,15 @@ async function replaceBoardPlayers(boardId, memberIds) {
 
 async function saveBoardScores(boardId, payload) {
   await assertBoardSessionOpen(boardId);
-  const scores = Array.isArray(payload.scores) ? payload.scores : [];
-  const specialEvents = Array.isArray(payload.specialEvents) ? payload.specialEvents : [];
+  let scores = Array.isArray(payload.scores) ? payload.scores : [];
+  let specialEvents = Array.isArray(payload.specialEvents) ? payload.specialEvents : [];
   const maxLeg = Math.max(1, toPositiveInteger(payload.maxLeg, 1));
 
   await withTransaction(async (client) => {
     const plan = await boardPlan(client, boardId);
+    const scoringMatch=payload.tournamentMatchId&&plan?.matches.find(m=>m.id===payload.tournamentMatchId);
+    if(payload.tournamentMatchId&&(!scoringMatch||scoringMatch.boardId!==boardId||!Number.isInteger(scoringMatch.roundIndex)))throw Object.assign(new Error('Dieses Spiel wurde auf ein anderes Board übernommen.'),{statusCode:409});
+    if(plan?.config.freeBoards&&!scoringMatch)throw Object.assign(new Error('Bitte das Turnierspiel erneut öffnen.'),{statusCode:409});
     const protectedRounds = (plan?.matches || [])
       .filter(m => m.boardId === boardId && Number.isInteger(m.roundIndex) && correctionLocked(plan, m))
       .map(m => m.roundIndex + 1);
@@ -807,7 +810,7 @@ async function saveBoardScores(boardId, payload) {
       ORDER BY round_number, leg_number, member_id, event_type, value
     `, [boardId, protectedRounds])).rows;
     const before = protectedRounds.length ? await protectedResults() : null;
-    const liveOwner = (await client.query(`SELECT l.status, bl.client_id FROM live_boards l
+    const liveOwner = (await client.query(`SELECT l.status, l.run_id, bl.client_id FROM live_boards l
       LEFT JOIN board_locks bl ON bl.board_id=l.board_id WHERE l.board_id=$1`, [boardId])).rows[0];
     if (liveOwner?.status && liveOwner.client_id !== payload.clientId) {
       throw Object.assign(new Error('Das laufende Leg gehört zu einem anderen Gerät. Bitte das Board erneut öffnen und bewusst übernehmen.'), { statusCode: 409 });
@@ -825,8 +828,24 @@ async function saveBoardScores(boardId, payload) {
     const maxOneEighties = scoreTarget === 301 ? 1 : 2;
     const winningScores = new Set();
 
-    await client.query('DELETE FROM scores WHERE board_id = $1', [boardId]);
-    await client.query('DELETE FROM special_events WHERE board_id = $1', [boardId]);
+    if(scoringMatch){
+      if(liveOwner?.status==='active'&&payload.liveRunId&&liveOwner.run_id!==payload.liveRunId)throw Object.assign(new Error('Das laufende Leg wurde inzwischen ersetzt.'),{statusCode:409});
+      const roundNumber=scoringMatch.roundIndex+1;
+      scores=scores.filter(row=>Number(row.roundNumber)===roundNumber);
+      specialEvents=specialEvents.filter(row=>Number(row.roundNumber)===roundNumber);
+      if(!scores.length||scores.some(row=>!scoringMatch.players.includes(Number(row.memberId))))throw Object.assign(new Error('Ungültige Ergebnisse für dieses Turnierspiel.'),{statusCode:409});
+      const prior=(await client.query('SELECT DISTINCT leg_number FROM scores WHERE board_id=$1 AND round_number=$2 ORDER BY leg_number',[boardId,roundNumber])).rows;
+      let next=Number((await client.query('SELECT COALESCE(MAX(leg_number),0) AS n FROM scores WHERE board_id=$1',[boardId])).rows[0].n)+1;
+      const supplied=[...new Set(scores.map(row=>Number(row.legNumber)))].sort((a,b)=>a-b);
+      const mapping=new Map(supplied.map((leg,i)=>[leg,prior[i]?.leg_number??next++]));
+      scores=scores.map(row=>({...row,legNumber:mapping.get(Number(row.legNumber))}));
+      specialEvents=specialEvents.filter(row=>mapping.has(Number(row.legNumber))).map(row=>({...row,legNumber:mapping.get(Number(row.legNumber))}));
+      await client.query('DELETE FROM scores WHERE board_id=$1 AND round_number=$2',[boardId,roundNumber]);
+      await client.query('DELETE FROM special_events WHERE board_id=$1 AND round_number=$2',[boardId,roundNumber]);
+    }else{
+      await client.query('DELETE FROM scores WHERE board_id = $1', [boardId]);
+      await client.query('DELETE FROM special_events WHERE board_id = $1', [boardId]);
+    }
 
     for (const score of scores) {
       const memberId = Number(score.memberId);
@@ -1251,6 +1270,9 @@ async function handleRequest(request, response) {
   }
 
   const tournamentMatch = path.match(/^\/api\/sessions\/(\d+)\/tournament$/);
+  if (tournamentMatch && request.method === 'GET') {
+    sendJson(response, 200, await getTournament(Number(tournamentMatch[1])));return;
+  }
   if (tournamentMatch && request.method === 'PUT') {
     sendJson(response, 200, await changeTournament(Number(tournamentMatch[1]), await readBody(request)));
     return;

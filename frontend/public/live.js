@@ -17,7 +17,7 @@ function storeLiveQueue() {
 }
 
 function queueLiveScoring(status = 'active', scoring = state.scoring) {
-  if (!scoring) return;
+  if (!scoring || scoring.transferredToBoardId) return;
   scoring.liveRunId ||= globalThis.crypto?.randomUUID?.() || `leg-${Date.now()}-${Math.random()}`;
   scoring.liveRevision = (scoring.liveRevision || 0) + 1;
   const snapshot = { scoring: structuredClone(scoring), rounds: structuredClone(state.boardDrafts[scoring.boardId] || []) };
@@ -252,7 +252,36 @@ async function refreshLive() {
   finally { clearTimeout(timeout); liveLoading = false; paintLive(); }
 }
 
+let tournamentRefreshPending=false;
+async function refreshTournamentBoardStatus(){
+  const session=state.activeSession,scoring=state.scoring,boardId=state.activeBoardId;
+  if(!session?.tournament||!boardId||tournamentRefreshPending)return;
+  if(!scoring&&(state.tab!=='boards'||tournamentBoardActionBusy))return;
+  if(scoring&&(!scoring.tournamentMatchId||scoring.transferredToBoardId))return;
+  tournamentRefreshPending=true;
+  try {
+    const plan=await api(`/sessions/${session.id}/tournament`);
+    if(state.activeSession!==session||state.scoring!==scoring||state.activeBoardId!==boardId)return;
+    if(scoring){
+      const match=plan?.matches.find(m=>m.id===scoring.tournamentMatchId);
+      if(match&&match.boardId!==scoring.boardId){
+        scoring.transferredToBoardId=match.boardId;
+        for(const [key,item] of Object.entries(liveQueue))if(item.boardId===boardId&&item.runId===scoring.liveRunId)delete liveQueue[key];
+        storeLiveQueue();persistScoringState();render();
+      }
+      return;
+    }
+    if(plan?.revision!==session.tournament.revision&&!tournamentBoardActionBusy){
+      const selected=state.tournamentBoardSelection?.[tournamentBoardKey(boardId)];
+      if(selected&&state.tournamentManualDrafts?.[`${session.id}:${selected.matchId}`]?.dirty)return;
+      const fresh=await api(`/sessions/${session.id}`);
+      if(state.activeSession===session&&!state.scoring&&!tournamentBoardActionBusy&&state.activeBoardId===boardId){setActiveSession(fresh);render();}
+    }
+  }catch{ /* The next polling cycle will retry. */ }
+  finally{tournamentRefreshPending=false;}
+}
+
 function initLive() {
-  setInterval(() => { void flushLiveQueue(); if (state.tab === 'live') void refreshLive(); }, 3000);
+  setInterval(() => { void flushLiveQueue(); if (state.tab === 'live') void refreshLive(); else void refreshTournamentBoardStatus(); }, 3000);
   window.addEventListener('online', () => { void flushLiveQueue(); void refreshLive(); });
 }

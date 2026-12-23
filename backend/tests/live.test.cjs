@@ -63,7 +63,7 @@ test('Team snapshot and observer use the persisted starting member and support o
   const roster = [{ id: 11, name: 'First' }, { id: 12, name: 'Second' }, { id: 13, name: 'Third' }];
   let stored;
   const client = { query: async (sql, args) => {
-    if (sql.includes('FOR UPDATE OF b')) return { rows: [{ id: 1, score_target: 501, session_id: 1, game_type: 'Team-Spiel' }] };
+    if (sql.includes('FOR UPDATE OF s,b')) return { rows: [{ id: 1, score_target: 501, session_id: 1, game_type: 'Team-Spiel' }] };
     if (sql.includes('FROM board_locks')) return { rows: [{ client_id: 'tablet' }] };
     if (sql.includes('FROM session_players')) return { rows: [{ member_id: 1 }] };
     if (sql.includes('INSERT INTO live_boards')) stored = JSON.parse(args[5]);
