@@ -1,4 +1,4 @@
-const APP_VERSION = '20261220-07';
+const APP_VERSION = '20261223-01';
 const DESIGN_COLORS = [["bg", "Seitenhintergrund", "#f7f4f8"], ["panel", "Kacheln", "#fffdfc"], ["ink", "Haupttext", "#211628"], ["muted", "Dezenter Text", "#706476"], ["line", "Rahmen", "#ded3e2"], ["field", "Eingabefelder", "#ffffff"], ["club", "Hauptfarbe", "#5b2866"], ["club-dark", "Dunkle Hauptfarbe", "#35113d"], ["club-soft", "Helle Hauptfarbe", "#f1e9f4"], ["gold", "Gold / Hervorhebung", "#c49a38"], ["red", "Rot / Fehler", "#a33a32"], ["blue", "Blau", "#315f87"], ["header-text", "Kopfbereich", "#fffdf7"]];
 function designColor(key) {
   const fallback = DESIGN_COLORS.find(c => c[0] === key)[2];
@@ -1484,7 +1484,8 @@ async function startScoring(boardId, tournamentMatch = null) {
       player.stats[legIndex] ||= emptyGameStats(1)[0];
     });
   }
-  const startingPlayerIndex = tournamentMatch ? (players.findIndex(p => p.memberId === tournamentMatch.bullWinner) + legIndex) % players.length : legIndex % players.length;
+  const firstPlayerIndex = tournamentMatch ? Math.max(0, players.findIndex(p => p.memberId === tournamentMatch.bullWinner)) : 0;
+  const startingPlayerIndex = (firstPlayerIndex + legIndex) % players.length;
   const target = gameTarget() || 501;
 
   state.scoring = {
@@ -1502,14 +1503,20 @@ async function startScoring(boardId, tournamentMatch = null) {
     darts: ['', '', ''],
     dartKinds: ['', '', ''],
     dartTouched: [false, false, false],
-    players: players.map((player) => ({
-      ...player,
-      ...(player.roster ? { currentThrower: player.roster[0] } : {}),
-      remaining: target,
-      opened: (state.activeSession?.checkinMode || 'Straight IN') === 'Straight IN',
-      thrownDarts: 0,
-      visits: []
-    })),
+    players: players.map((player, index) => {
+      const position = (index - firstPlayerIndex + players.length) % players.length;
+      // Each new leg advances the first thrower of the team that started the previous leg.
+      const starts = Math.floor((legIndex + players.length - 1 - position) / players.length);
+      const startingThrowerIndex = player.roster ? starts % player.roster.length : 0;
+      return {
+        ...player,
+        ...(player.roster ? { startingThrowerIndex, currentThrower: player.roster[startingThrowerIndex] } : {}),
+        remaining: target,
+        opened: (state.activeSession?.checkinMode || 'Straight IN') === 'Straight IN',
+        thrownDarts: 0,
+        visits: []
+      };
+    }),
     history: [],
     legComplete: false
   };
@@ -1542,7 +1549,7 @@ function renderScoringPage() {
 
 function scoringThrower(player) {
   const roster = player?.roster;
-  return roster?.length ? roster[(player.visits?.length || 0) % roster.length] : player;
+  return roster?.length ? roster[((player.startingThrowerIndex || 0) + (player.visits?.length || 0)) % roster.length] : player;
 }
 
 function currentScoringPlayer() {

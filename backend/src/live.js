@@ -6,6 +6,11 @@ function fail(message, statusCode = 400) {
   throw Object.assign(new Error(message), { statusCode });
 }
 
+function teamCurrentThrower(player, roster) {
+  const start = player.startingThrowerIndex || 0;
+  return roster[(start % roster.length + player.visits.length) % roster.length];
+}
+
 function validateLive(boardId, payload) {
   const { clientId, runId, revision, status, snapshot } = payload;
   if (typeof clientId !== 'string' || !clientId || clientId.length > 200
@@ -25,6 +30,7 @@ function validateLive(boardId, payload) {
     if (!Number.isInteger(p.memberId) || p.memberId <= 0 || ids.has(p.memberId)
       || !Number.isInteger(p.remaining) || p.remaining < 0 || p.remaining > s.target
       || !Number.isInteger(p.thrownDarts) || p.thrownDarts < 0
+      || (p.startingThrowerIndex !== undefined && (!Number.isSafeInteger(p.startingThrowerIndex) || p.startingThrowerIndex < 0))
       || !Array.isArray(p.visits) || p.visits.length > 2000) fail('Ungültiger Spielerstand');
     ids.add(p.memberId);
   }
@@ -60,7 +66,7 @@ async function saveLive(boardId, payload) {
         const team=teams.find(t=>t.participantMemberId===player.memberId);
         if(!team || team.roster.length<2) fail('Teamaufstellung unvollständig.');
         player.name=team.name;player.roster=team.roster;
-        player.currentThrower=team.roster[player.visits.length%team.roster.length];
+        player.currentThrower=teamCurrentThrower(player, team.roster);
       }
     }
     await client.query(`INSERT INTO live_boards(board_id,client_id,run_id,revision,status,snapshot)
@@ -95,7 +101,7 @@ async function listLive() {
     winnerMemberId: s.winnerMemberId || null,
     players: s.players.map(p => ({ memberId: p.memberId, name: teams?.[p.memberId]?.name || names[p.memberId] || 'Spieler',
       roster: teams?.[p.memberId]?.roster || [],
-      currentThrower: !s.legComplete && teams?.[p.memberId]?.roster?.length ? teams[p.memberId].roster[p.visits.length % teams[p.memberId].roster.length] : null,
+      currentThrower: !s.legComplete && teams?.[p.memberId]?.roster?.length ? teamCurrentThrower(p, teams[p.memberId].roster) : null,
       remaining: p.remaining, darts: p.thrownDarts,
       average: p.thrownDarts ? Math.round((s.target - p.remaining) * 30 / p.thrownDarts) / 10 : null,
       visits: p.visits.slice(-3).map(v => ({ before: v.before, total: v.total, remaining: v.remaining, bust: v.bust,

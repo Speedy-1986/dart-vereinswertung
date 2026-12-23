@@ -55,3 +55,38 @@ test('manual tournament scores replace finished snapshots but never active scori
  const result=mergeTournamentLive([{boardId:1,status:'finished'}],[row]);
  assert.equal(result.length,1);assert.deepEqual(result[0].legScore,[2,1]);
 });
+
+test('Team snapshot and observer use the persisted starting member and support old snapshots', async () => {
+  const vm = require('node:vm');
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const roster = [{ id: 11, name: 'First' }, { id: 12, name: 'Second' }, { id: 13, name: 'Third' }];
+  let stored;
+  const client = { query: async (sql, args) => {
+    if (sql.includes('FOR UPDATE OF b')) return { rows: [{ id: 1, score_target: 501, session_id: 1, game_type: 'Team-Spiel' }] };
+    if (sql.includes('FROM board_locks')) return { rows: [{ client_id: 'tablet' }] };
+    if (sql.includes('FROM session_players')) return { rows: [{ member_id: 1 }] };
+    if (sql.includes('INSERT INTO live_boards')) stored = JSON.parse(args[5]);
+    if (sql.includes("l.snapshot->'scoring'")) return { rows: [{ boardId: 1, scoring: stored.scoring, names: {}, teams: { 1: { name: 'Team', roster } } }] };
+    return { rows: [] };
+  } };
+  const context = vm.createContext({ module: { exports: {} }, Buffer, require: name => {
+    if (name === './tournament-engine') return require('../src/tournament-engine');
+    if (name === './teams') return { sessionTeams: async () => [{ participantMemberId: 1, name: 'Team', roster }] };
+    return { pool: client, withTransaction: fn => fn(client) };
+  } });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/live.js'), 'utf8'), context);
+  const live = context.module.exports;
+  for (const start of [undefined, 1, 2]) {
+    const p = payload();
+    const player = p.snapshot.scoring.players[0];
+    if (start !== undefined) player.startingThrowerIndex = start;
+    player.visits.push({});
+    await live.saveLive(1, p);
+    const expected = roster[((start || 0) + 1) % roster.length].id;
+    assert.equal(stored.scoring.players[0].currentThrower.id, expected);
+    assert.equal((await live.listLive())[0].players[0].currentThrower.id, expected);
+  }
+  const invalid = payload(); invalid.snapshot.scoring.players[0].startingThrowerIndex = -1;
+  assert.throws(() => live.validateLive(1, invalid));
+});
