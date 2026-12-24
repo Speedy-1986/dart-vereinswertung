@@ -329,7 +329,17 @@ async function refreshTournamentBoardStatus(){
     showTakeoverPrompt(plan?.matches.find(m=>m.status==='active'&&m.boardId===boardId),plan);
     if(plan?.revision!==session.tournament.revision&&!tournamentBoardActionBusy){
       const selected=state.tournamentBoardSelection?.[tournamentBoardKey(boardId)];
-      if(selected&&state.tournamentManualDrafts?.[`${session.id}:${selected.matchId}`]?.dirty)return;
+      if(selected&&state.tournamentManualDrafts?.[`${session.id}:${selected.matchId}`]?.dirty){
+        // Keep the draft and input focus unless the selected game's availability changes.
+        const match=session.tournament.matches.find(m=>m.id===selected.matchId);
+        if(!match||!plan)return;
+        const previous=busyTournamentParticipants(match,boardId,session.tournament);
+        const current=busyTournamentParticipants(match,boardId,plan);
+        if(JSON.stringify(previous)===JSON.stringify(current))return;
+        session.tournament=plan;
+        render();
+        return;
+      }
       const fresh=await api(`/sessions/${session.id}`);
       if(state.activeSession===session&&!state.scoring&&!tournamentBoardActionBusy&&state.activeBoardId===boardId){setActiveSession(fresh);render();}
     }

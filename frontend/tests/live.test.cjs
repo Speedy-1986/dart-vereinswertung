@@ -125,3 +125,22 @@ test('Manually selected tournament match follows a board transfer, other board s
  assert.deepEqual([...c.followTransferredMatches(old,fresh,new Set([3,4]))].sort(),[3,4]);
  assert.deepEqual([...c.followTransferredMatches(old,old,new Set([1]))],[1]);
 });
+
+test('A selected match with unsaved edits follows participant availability without losing the draft',async()=>{
+ const {context:c,state}=harness();
+ const match={id:'g1',status:'pending',players:[1,2]};
+ const running={id:'g2',status:'active',boardId:2,players:[2,3]};
+ const draft={dirty:true,legs:[[{darts:'24'}]]};
+ Object.assign(state,{tab:'boards',scoring:null,activeSession:{id:9,players:[{id:2,name:'Team 2'}],boards:[{id:2,boardNumber:2}],tournament:{revision:1,matches:[match]}},
+  tournamentBoardSelection:{'9:1':{matchId:match.id}},tournamentManualDrafts:{'9:g1':draft}});
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../public/tournament.js'),'utf8'),c);
+ let plan={revision:2,matches:[match,running]};
+ c.api=async url=>{assert.equal(url,'/sessions/9/tournament');return plan;};
+ let renders=0;c.render=()=>{renders++;};
+ await c.refreshTournamentBoardStatus();
+ assert.deepEqual([...c.busyTournamentParticipants(match,1)],['Team 2 spielt auf Board 2']);
+ plan={revision:3,matches:[match,{...running,status:'done'}]};
+ await c.refreshTournamentBoardStatus();
+ assert.equal(c.busyTournamentParticipants(match,1).length,0);
+ assert.equal(renders,2);assert.equal(state.tournamentManualDrafts['9:g1'],draft);
+});

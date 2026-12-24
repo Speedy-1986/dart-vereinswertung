@@ -172,9 +172,9 @@ async function requestTournamentTakeover(match,boardId){
  }finally{dialog.close();dialog.remove();if(!state.scoring)render();}
 }
 function tournamentBoardKey(boardId) { return `${state.activeSession.id}:${boardId}`; }
-function busyTournamentParticipants(match, boardId) {
+function busyTournamentParticipants(match, boardId, plan = state.activeSession.tournament) {
  if(match.status !== 'pending') return [];
- const running = state.activeSession.tournament.matches.filter(m => m.status === 'active' && m.boardId !== boardId);
+ const running = plan.matches.filter(m => m.status === 'active' && m.boardId !== boardId);
  return match.players.flatMap(id => {
   const game = running.find(m => m.players.includes(id));
   return game ? [`${tournamentName(id)} spielt auf ${tournamentBoardName(game.boardId)}`] : [];
