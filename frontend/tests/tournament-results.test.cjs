@@ -143,3 +143,23 @@ test('Free board mode displays all matches, remote active status and takeover ac
  assert.equal(c.selectTournamentBoardMatch(2,second.id,()=>true),true);
  assert.match(c.tournamentBoardCards(session.boards[1]),/Ausbullen gewonnen/);
 });
+
+test('Busy participants block pending games on other boards until the match ends',()=>{
+ const {c,session}=context();
+ session.id=1;
+ session.boards=[{id:1,boardNumber:1,scores:[]},{id:2,boardNumber:2,scores:[]}];
+ session.tournament.config.freeBoards=true;
+ const [running,waiting]=session.tournament.matches;
+ const id=waiting.players.find(id=>running.players.includes(id));
+ session.players.find(p=>p.id===id).name='Team <A>';
+ assert.ok(c.selectTournamentBoardMatch(2,waiting.id));
+ running.status='active';
+ const html=c.tournamentBoardCards(session.boards[1]);
+ assert.match(html,/Team &lt;A&gt; spielt auf Board 1/);
+ assert.ok(!html.includes(`data-t-play="${waiting.id}"`));
+ assert.equal(c.selectTournamentBoardMatch(2,waiting.id),false);
+ assert.ok(c.selectTournamentBoardMatch(2,running.id,()=>true));
+ running.status='done';
+ assert.ok(c.selectTournamentBoardMatch(2,waiting.id,()=>true));
+ assert.doesNotMatch(c.tournamentBoardCards(session.boards[1]),/is-blocked/);
+});

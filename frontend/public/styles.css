@@ -2354,6 +2354,19 @@ tbody tr:last-child td {
 
 .tournament-board-match.is-selected { border:2px solid var(--club); background:var(--club-soft); }
 .tournament-board-match:not(.is-selected) { opacity:.55; }
+.tournament-board-match.is-blocked:not(.is-selected) {
+  background: #e8e8e8;
+  color: #555;
+  opacity: 1;
+  filter: grayscale(1);
+  cursor: not-allowed;
+}
+.tournament-busy-players {
+  display: grid;
+  gap: 4px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
 .tournament-board-match.is-completed { opacity:.45; filter:grayscale(1); }
 .tournament-board-match[data-t-select] { cursor:pointer; }
 .tournament-board-match[data-t-select]:focus-visible { outline:3px solid var(--gold); outline-offset:3px; }
