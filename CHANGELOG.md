@@ -6,6 +6,10 @@ Vereinsdaten eintragen. GitHub Actions übernimmt nach einem Merge in main
 alle Einträge nach der höchsten bereits veröffentlichten regulären Release-Version bis zur aktuellen
 Version. Ein Tag allein gilt nicht als veröffentlichtes Release.
 
+## 20261224-02
+
+- Bereits ausgewählte Turnierspiele werden auch bei ungespeicherten manuellen Eingaben automatisch gesperrt, wenn ein Teilnehmer auf einem anderen Board spielt. Der Entwurf bleibt erhalten.
+
 ## 20261224-01
 
 - Die Turnierübersicht zeigt gesperrte Paarungen grau an und nennt die bereits spielenden Teilnehmer und ihre Boards.
