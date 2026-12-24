@@ -172,10 +172,18 @@ async function requestTournamentTakeover(match,boardId){
  }finally{dialog.close();dialog.remove();if(!state.scoring)render();}
 }
 function tournamentBoardKey(boardId) { return `${state.activeSession.id}:${boardId}`; }
+function busyTournamentParticipants(match, boardId) {
+ if(match.status !== 'pending') return [];
+ const running = state.activeSession.tournament.matches.filter(m => m.status === 'active' && m.boardId !== boardId);
+ return match.players.flatMap(id => {
+  const game = running.find(m => m.players.includes(id));
+  return game ? [`${tournamentName(id)} spielt auf ${tournamentBoardName(game.boardId)}`] : [];
+ });
+}
 function selectTournamentBoardMatch(boardId, matchId, confirmChange = message => window.confirm(message)) {
  const key=tournamentBoardKey(boardId),previous=state.tournamentBoardSelection?.[key];
  const match=state.activeSession.tournament.matches.find(m=>m.id===matchId&&(state.activeSession.tournament.config.freeBoards||m.boardId===boardId));
- if(!match||tournamentCorrectionLocked(match)||!match.players.every(Boolean))return false;
+ if(!match||busyTournamentParticipants(match,boardId).length||tournamentCorrectionLocked(match)||!match.players.every(Boolean))return false;
  const active=state.activeSession.tournament.matches.find(m=>m.boardId===boardId&&m.status==='active');
  if(previous?.matchId===matchId)return true;
  if((previous&&previous.matchId!==matchId)||(active&&active.id!==matchId)) {
@@ -197,12 +205,16 @@ function tournamentBoardCards(board) {
  const key=tournamentBoardKey(board.id);let selected=state.tournamentBoardSelection?.[key];
  if(selected&&!matches.some(m=>m.id===selected.matchId&&!tournamentCorrectionLocked(m))) { delete state.tournamentBoardSelection[key];selected=null; }
  const active=matches.find(m=>m.status==='active'&&m.boardId===board.id),groupsOpen=t?.matches.some(m=>m.phase==='group'&&m.status!=='done');
- const next=matches.find(m=>m.status!=='done'&&m.players.every(Boolean)&&!(m.phase==='ko'&&groupsOpen));
+ const next=matches.find(m=>m.status==='pending'&&!busyTournamentParticipants(m,board.id).length&&m.players.every(Boolean)&&!(m.phase==='ko'&&groupsOpen));
  if(!matches.length)return '<p>Aktuell keine Spiele zugewiesen.</p>';
  const hint=state.activeSession.closed||matches.every(m=>m.status==='done')?'':'<p class="compact-meta">Eine Spielzeile antippen, anschließend den Gewinner des Ausbullens angeben.</p>';
  return `${hint}<div class="tournament-matches">${matches.map(m=>{
-  const chosen=selected?.matchId===m.id,remote=m.status!=='pending'&&m.boardId!==board.id,localMatch=m.boardId==null?{...m,boardId:board.id}:m,done=m.status==='done',ready=m.players.every(Boolean)&&!(m.phase==='ko'&&groupsOpen),otherActive=active&&active.id!==m.id;
-  const info=`<span class="match-info"><strong>${m.phase==='group'?`Gruppe ${m.group+1} · `:''}${tournamentMatchLabel(m)}</strong> · ${done?'Beendet':m.status==='active'?`Läuft${t.config.freeBoards?' auf '+tournamentBoardName(m.boardId):''}`:m===next?'Nächstes Spiel':'Geplant'}${!state.activeSession.closed&&tournamentCorrectionLocked(m)?'<small class="compact-meta"> · Korrektur gesperrt: Folgespiel gestartet</small>':''}<span style="display:block">${m.players.map((id,j)=>escapeHtml(id?tournamentName(id):tournamentSource(m.sources[j]))).join(' – ')}</span><small>${m.wins.join(':')} · Best of ${m.legsToWin*2-1} Legs</small></span>`;
+  const busy=busyTournamentParticipants(m,board.id);
+  const blocked=busy.length>0;
+  const chosen=!blocked&&selected?.matchId===m.id,remote=m.status!=='pending'&&m.boardId!==board.id,localMatch=m.boardId==null?{...m,boardId:board.id}:m,done=m.status==='done',ready=m.players.every(Boolean)&&!(m.phase==='ko'&&groupsOpen),otherActive=active&&active.id!==m.id;
+  const info=`<span class="match-info"><strong>${m.phase==='group'?`Gruppe ${m.group+1} · `:''}${tournamentMatchLabel(m)}</strong> · ${done?'Beendet':m.status==='active'?`Läuft${t.config.freeBoards?' auf '+tournamentBoardName(m.boardId):''}`:blocked?'Belegt':m===next?'Nächstes Spiel':'Geplant'}${!state.activeSession.closed&&tournamentCorrectionLocked(m)?'<small class="compact-meta"> · Korrektur gesperrt: Folgespiel gestartet</small>':''}<span style="display:block">${m.players.map((id,j)=>escapeHtml(id?tournamentName(id):tournamentSource(m.sources[j]))).join(' – ')}</span><small>${m.wins.join(':')} · Best of ${m.legsToWin*2-1} Legs</small></span>`;
+  if(blocked) return `<article class="tournament-match tournament-board-match is-blocked" aria-disabled="true">${info}
+   <div class="tournament-busy-players">${busy.map(text=>`<span>${escapeHtml(text)}</span>`).join('')}</div></article>`;
   if(done&&(remote||state.activeSession.closed||tournamentCorrectionLocked(m))){
    return `<details class="round-card tournament-history">
     <summary class="round-card-header">
