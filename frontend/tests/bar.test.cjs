@@ -117,3 +117,19 @@ test('one shared report title expands the four placeholders for the selected mon
   settings.bar.reportTitle='[monat] [Jahr] – [Abteilung]';
   assert.equal(ctx.barReportTitle(report,settings),'März 2026 – Dart-Team');
 });
+
+test('billing sums all evening charges including guests and excludes old balances', () => {
+  const accounts = ['open', 'paid', 'written'].map((status, index) => ({
+    key: String(index), name: 'Test', guest: index === 1, drinks: [], status,
+    totalCents: [120, 200, 150][index], dueCents: 900
+  }));
+  vm.runInContext("barState.view='billing';barState.selected=null", ctx);
+  try {
+    const html = ctx.barEveningHtml({accounts, session: {}});
+    assert.ok(html.includes('Summe des Abends <strong>'+ctx.barMoney(470)));
+    assert.ok(ctx.barEveningHtml({accounts: [], session: {}}).includes(ctx.barMoney(0)));
+  } finally {
+    vm.runInContext("barState.view='quick'", ctx);
+  }
+  assert.doesNotMatch(ctx.barEveningHtml({accounts, session: {}}), /Summe des Abends/);
+});

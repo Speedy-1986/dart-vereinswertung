@@ -92,3 +92,30 @@
 .bar-payment-history summary { cursor:pointer; font-weight:750; }
 .bar-payment-row { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:10px 0; border-top:1px solid var(--line); }
 .bar-payment-row:first-of-type { margin-top:10px; }
+
+.bar-evening-total {
+  margin-left: auto;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--club-soft);
+  color: var(--ink);
+  font-size: .875rem;
+  text-align: right;
+}
+.bar-evening-total strong {
+  margin-left: 6px;
+  color: var(--club-dark);
+  font-size: 1.1rem;
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  .bar-evening-total { padding: 4px 8px; font-size: .75rem; }
+  .bar-evening-total strong { display: block; margin-left: 0; font-size: 1rem; }
+}
+
+@media (max-width: 380px) {
+  .bar-evening > .panel-heading { flex-wrap: nowrap; gap: 4px; }
+  .bar-evening > .panel-heading h2 { font-size: 1rem; }
+  .bar-evening-total { padding: 4px; }
+}
