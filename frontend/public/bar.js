@@ -177,7 +177,10 @@ function barEveningHtml(data) {
     '<span class="bar-person-counts">'+BAR_DRINKS.map(([key,label])=>'<span>'+label+' <b>'+barCount(account,key)+'</b></span>').join('')+'</span>'+
     (billing?'<span class="bar-person-bottom"><b>'+barMoney(account.totalCents)+'</b>'+barStatus(account)+'</span>':'')+'</button>').join('');
   const showList=billing||!selected;
-  return '<section class="panel bar-evening">'+(billing?'<div class="panel-heading"><h2>Abrechnung</h2></div>':'')+
+  const eveningTotal = accounts.reduce((sum, account) => sum + Number(account.totalCents || 0), 0);
+  const heading = billing ? '<div class="panel-heading"><h2>Abrechnung</h2>'+
+    '<output class="bar-evening-total">Summe des Abends <strong>'+barMoney(eveningTotal)+'</strong></output></div>' : '';
+  return '<section class="panel bar-evening">'+heading+
     (selected?barAccountHtml(selected,billing,data.session):'')+
     (showList?'<div class="bar-people">'+(cards||'<span class="compact-meta">Keine Teilnehmer ausgewählt.</span>')+'</div>':'')+
     (!showList?'<div class="bar-bottom"><button type="button" class="button secondary" id="barBack">Zurück</button></div>':'')+'</section>';
