@@ -2524,3 +2524,353 @@ tbody tr:last-child td {
 .takeover-request-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
 .takeover-request-actions .button { min-width: 140px; min-height: 44px; }
 .takeover-request-actions .button:not(.secondary) { border-color: #fff; }
+
+/* Decorative particles never intercept taps or cover dialogs. */
+#seasonal {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  z-index: 2;
+}
+#seasonal:empty {
+  display: none;
+}
+#seasonal + .app-shell { position: relative; }
+#seasonal span {
+  position: absolute;
+  font-size: clamp(18px, 2.2vw, 30px);
+  opacity: .48;
+  animation: seasonal-drift 24s ease-in-out infinite alternate;
+}
+#seasonal .snow {
+  color: white;
+  text-shadow: 0 0 3px #7897b5;
+  font-size: 16px;
+  opacity: .86;
+  animation: seasonal-fall 24s linear infinite;
+}
+.scoring-active #seasonal span { opacity: .32; }
+.scoring-active #seasonal .snow { opacity: .65; }
+#seasonal .snow:nth-child(3n) { font-size: 8px; opacity: .5; }
+#seasonal .newyear {
+  animation-name: seasonal-burst;
+  animation-iteration-count: infinite;
+  animation-direction: normal;
+  opacity: .7;
+}
+#seasonal .newyear i {
+  position: absolute;
+  width: 3px;
+  height: 12px;
+  border-radius: 50%;
+  background: currentColor;
+  transform-origin: center 38px;
+  top: -38px;
+  box-shadow: 0 -7px 0 -1px currentColor, 0 15px 0 -1px currentColor;
+}
+#seasonal .newyear i:nth-child(even) { height: 7px; top: -30px; transform-origin: center 30px; }
+@keyframes seasonal-burst {
+  0%, 12% { transform: translateY(36px) scale(.05); opacity: 0; }
+  24% { opacity: .8; }
+  60% { transform: scale(1); opacity: .55; }
+  85%, 100% { transform: translateY(18px) scale(1.2); opacity: 0; }
+}
+#seasonal .easter-egg {
+  width: 16px;
+  height: 22px;
+  top: 50%;
+  border-radius: 50% 50% 48% 48% / 62% 62% 38% 38%;
+  background: linear-gradient(currentColor 35%, white 35% 44%, currentColor 44% 60%, white 60% 68%, currentColor 68%);
+  opacity: .68;
+  animation: seasonal-fall 18s linear infinite;
+}
+@keyframes seasonal-fall {
+  from { transform: translate(-8px, -100vh); }
+  to { transform: translate(12px, 100vh); }
+}
+@keyframes seasonal-drift {
+  from { transform: translate(-6px, -8px) rotate(-8deg); }
+  to { transform: translate(8px, 12px) rotate(8deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #seasonal span, #seasonal .snow { animation: none; }
+  #seasonal .easter-egg { display: none; }
+}
+
+#seasonal .bat {
+  opacity: .8;
+  filter: drop-shadow(0 0 3px #d6c6ff);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #seasonal .bat {
+    left: 0 !important;
+    right: auto !important;
+    animation-name: bat-flight;
+    animation-timing-function: linear;
+    animation-direction: normal;
+  }
+  #seasonal .bat:nth-child(even) { animation-direction: reverse; }
+}
+@keyframes bat-flight {
+  0% { transform: translate(-40px, 0) rotate(-12deg); }
+  25% { transform: translate(25vw, 24px) rotate(12deg); }
+  50% { transform: translate(50vw, -16px) rotate(-12deg); }
+  75% { transform: translate(75vw, 20px) rotate(12deg); }
+  100% { transform: translate(100vw, 0) rotate(-12deg); }
+}
+#seasonal[data-themes="halloween"] + .app-shell :is(
+  .pad-button[data-modifier="DOUBLE"], .pad-button[data-segment="11"],
+  .pad-button[data-segment="7"], .pad-button[data-segment="19"],
+  #openThrowButton
+) {
+  background-image:
+    repeating-radial-gradient(circle at top left, transparent 0 7px, #fffde9bb 8px 9px, transparent 10px 12px),
+    repeating-conic-gradient(at top left, #fffde9bb 0deg 2deg, transparent 3deg 22.5deg);
+  background-repeat: no-repeat;
+  background-size: var(--web-size, 32px) var(--web-size, 32px);
+}
+
+#seasonal[data-themes="halloween"] + .app-shell .pad-button[data-segment="11"] {
+  position: relative;
+  background-position: bottom left;
+  background-image:
+    repeating-radial-gradient(circle at bottom left, transparent 0 7px, #fffde9bb 8px 9px, transparent 10px 12px),
+    repeating-conic-gradient(at bottom left, #fffde9bb 0deg 2deg, transparent 3deg 22.5deg);
+}
+#seasonal[data-themes="halloween"] + .app-shell .pad-button[data-modifier="MISS"]::after {
+  content: "💀";
+  position: absolute;
+  bottom: 6px;
+  left: 5px;
+  font-size: 36px;
+  line-height: 1;
+  pointer-events: none;
+}
+#seasonal[data-themes="halloween"] + .app-shell .pad-button[data-modifier="TRIPLE"],
+#seasonal[data-themes="halloween"] + .app-shell .remaining-box {
+  position: relative;
+}
+#seasonal[data-themes="halloween"] + .app-shell .pad-button[data-modifier="TRIPLE"]::before,
+#seasonal[data-themes="halloween"] + .app-shell .pad-button[data-modifier="TRIPLE"]::after,
+#seasonal[data-themes="halloween"] + .app-shell .remaining-box::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 5px;
+  width: 36px;
+  height: 27px;
+  pointer-events: none;
+  background:
+    linear-gradient(#e33442, #b80f26) top / 100% 5px,
+    linear-gradient(#c91830, #ed3547) 3px 0 / 6px 21px,
+    linear-gradient(#c91830, #ed3547) 15px 0 / 5px 12px,
+    linear-gradient(#c91830, #ed3547) 27px 0 / 6px 17px;
+  background-repeat: no-repeat;
+  clip-path: polygon(0 0, 100% 0, 100% 15%, 92% 18%, 92% 56%, 84% 67%, 75% 56%, 75% 18%, 56% 18%, 56% 39%, 49% 48%, 42% 39%, 42% 18%, 25% 18%, 25% 70%, 17% 80%, 8% 70%, 8% 18%, 0 15%);
+}
+
+#seasonal[data-themes="halloween"] + .app-shell .pad-button[data-modifier="TRIPLE"]::after {
+  left: auto;
+  right: 5px;
+  transform: scaleX(-1);
+}
+
+#seasonal[data-themes~="snow"] + .app-shell :where(
+  .pad-button[data-modifier="DOUBLE"], .pad-button[data-segment="11"],
+  .pad-button[data-segment="7"], .pad-button[data-segment="19"],
+  #openThrowButton
+) {
+  position: relative;
+}
+#seasonal[data-themes~="snow"] + .app-shell :where(
+  .pad-button[data-modifier="DOUBLE"], .pad-button[data-segment="11"],
+  .pad-button[data-segment="7"], .pad-button[data-segment="19"],
+  #openThrowButton
+)::before {
+  content: "❄";
+  position: absolute;
+  top: 2px;
+  left: 5px;
+  font-size: var(--web-size, 32px);
+  line-height: 1;
+  color: #e9faff;
+  text-shadow: 0 0 3px #226994, 0 0 6px #77c8ff;
+  pointer-events: none;
+}
+#seasonal[data-themes~="snow"] + .app-shell .pad-button[data-segment="11"]::before {
+  top: auto;
+  bottom: 3px;
+}
+#seasonal[data-themes~="snow"] + .app-shell :is(
+  .pad-button, .dart-input, .throw-sum, .remaining-box, .chalk-player,
+  .board-tile, .tab-button, .button, .live-player
+) {
+  background-image:
+    radial-gradient(ellipse 42% 100% at 15% 100%, #fff 97%, #d2e8fa 99%, transparent 100%),
+    radial-gradient(ellipse 50% 88% at 74% 100%, #fff 97%, #d2e8fa 99%, transparent 100%),
+    radial-gradient(ellipse 35% 83% at 105% 100%, #fff 97%, #d2e8fa 99%, transparent 100%);
+  background-repeat: no-repeat;
+  background-position: bottom;
+  background-size: 100% calc(var(--snow-depth, 0%) * 1.44);
+}
+#seasonal[data-themes~="snow"] + .app-shell.snow-covered :is(
+  .pad-button, .dart-input, .throw-sum, .remaining-box, .chalk-player,
+  .board-tile, .tab-button, .button, .live-player
+) {
+  color: #172f46;
+  text-shadow: 0 0 3px white, 0 0 6px white;
+}
+#seasonal[data-themes~="snow"] + .app-shell.snow-covered :is(
+  .pad-button, .throw-sum, .remaining-box, .chalk-player, .board-tile, .live-player
+) :is(span, strong, em, small, h4) {
+  color: #172f46;
+}
+
+#seasonal[data-themes~="snow"] + .app-shell .pad-button[data-modifier="TRIPLE"],
+#seasonal[data-themes~="snow"] + .app-shell .remaining-box {
+  position: relative;
+}
+#seasonal[data-themes~="snow"] + .app-shell .pad-button[data-modifier="TRIPLE"]::before,
+#seasonal[data-themes~="snow"] + .app-shell .pad-button[data-modifier="TRIPLE"]::after,
+#seasonal[data-themes~="snow"] + .app-shell .remaining-box::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 5px;
+  width: 36px;
+  height: 28px;
+  pointer-events: none;
+  background: linear-gradient(110deg, #f8ffff 15%, #8ecff2 30%, #f5ffff 48%, #78b9df 65%, #e9faff 85%);
+  clip-path: polygon(0 0, 100% 0, 100% 12%, 92% 18%, 81% 75%, 71% 21%, 61% 16%, 51% 52%, 41% 20%, 31% 15%, 18% 100%, 8% 17%, 0 12%);
+}
+#seasonal[data-themes~="snow"] + .app-shell .pad-button[data-modifier="TRIPLE"]::after {
+  left: auto;
+  right: 5px;
+  transform: scaleX(-1);
+}
+
+#seasonal[data-themes~="christmas"] + .app-shell :where(
+  .pad-button[data-modifier="DOUBLE"], .pad-button[data-segment="7"],
+  .pad-button[data-segment="11"], .pad-button[data-segment="19"], #openThrowButton
+)::before {
+  content: "";
+  top: 6px;
+  left: 7px;
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 25%, white 0 6%, transparent 18%),
+    radial-gradient(circle at 40% 35%, #ea384b 40%, #98132d 80%);
+  box-shadow: 0 -7px 0 -5px #d9b052;
+  pointer-events: none;
+  transform-origin: top left;
+  transform: scale(var(--ball-size));
+  filter: hue-rotate(var(--ball-hue));
+}
+#seasonal:is([data-themes~="christmas"], [data-themes~="easter"]) + .app-shell .pad-button[data-modifier="DOUBLE"] { --ball-size: var(--ball-size-0); --ball-hue: var(--ball-hue-0); }
+#seasonal:is([data-themes~="christmas"], [data-themes~="easter"]) + .app-shell .pad-button[data-segment="7"] { --ball-size: var(--ball-size-1); --ball-hue: var(--ball-hue-1); }
+#seasonal:is([data-themes~="christmas"], [data-themes~="easter"]) + .app-shell .pad-button[data-segment="11"] { --ball-size: var(--ball-size-2); --ball-hue: var(--ball-hue-2); }
+#seasonal:is([data-themes~="christmas"], [data-themes~="easter"]) + .app-shell .pad-button[data-segment="19"] { --ball-size: var(--ball-size-3); --ball-hue: var(--ball-hue-3); }
+#seasonal:is([data-themes~="christmas"], [data-themes~="easter"]) + .app-shell #openThrowButton { --ball-size: var(--ball-size-4); --ball-hue: var(--ball-hue-4); }
+#seasonal[data-themes~="christmas"] + .app-shell .pad-button[data-segment="11"] { position: relative; }
+#seasonal[data-themes~="christmas"] + .app-shell .pad-button[data-segment="11"]::before {
+  top: auto;
+  bottom: 5px;
+  transform-origin: bottom left;
+}
+#seasonal[data-themes~="christmas"] + .app-shell .dart-pad .pad-button[data-modifier="MISS"]::before {
+  content: "🎄";
+  font-size: 64px;
+  transform-origin: bottom left;
+  text-shadow: none;
+}
+#seasonal[data-themes~="christmas"] + .app-shell .pad-button[data-modifier="TRIPLE"]::before,
+#seasonal[data-themes~="christmas"] + .app-shell .pad-button[data-modifier="TRIPLE"]::after,
+#seasonal[data-themes~="christmas"] + .app-shell .remaining-box::before {
+  clip-path: none;
+  height: 16px;
+  background:
+    radial-gradient(circle at 5px 6px, #ffdb40 3px, transparent 4px),
+    radial-gradient(circle at 14px 10px, #fc3544 3px, transparent 4px),
+    radial-gradient(circle at 23px 10px, #43ed94 3px, transparent 4px),
+    radial-gradient(circle at 32px 6px, #5fcfff 3px, transparent 4px),
+    radial-gradient(ellipse 20px 10px at center top, transparent 88%, #698877 91% 100%, transparent 105%);
+  filter: drop-shadow(0 0 2px #fff9b677);
+}
+
+#seasonal[data-themes~="easter"] + .app-shell :where(
+  .pad-button[data-modifier="DOUBLE"], .pad-button[data-segment="7"],
+  .pad-button[data-segment="11"], .pad-button[data-segment="19"],
+  #openThrowButton,
+  .pad-button[data-modifier="MISS"], .pad-button[data-modifier="TRIPLE"], .remaining-box
+) {
+  position: relative;
+}
+#seasonal[data-themes~="easter"] + .app-shell :where(
+  .pad-button[data-modifier="DOUBLE"], .pad-button[data-segment="7"],
+  .pad-button[data-segment="11"], .pad-button[data-segment="19"],
+  #openThrowButton
+)::before {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: 7px;
+  transform: scale(var(--ball-size));
+  transform-origin: top left;
+  filter: hue-rotate(var(--ball-hue));
+  width: 18px;
+  height: 24px;
+  border-radius: 50% 50% 48% 48% / 62% 62% 38% 38%;
+  background: linear-gradient(#f796b7 30%, #fff8df 30% 42%, #65cdb9 42% 60%, #fff8df 60% 70%, #ffc850 70%);
+  pointer-events: none;
+}
+#seasonal[data-themes~="easter"] + .app-shell .pad-button[data-segment="11"]::before {
+  top: auto;
+  bottom: 5px;
+  transform-origin: bottom left;
+}
+#seasonal[data-themes~="easter"] + .app-shell .pad-button[data-modifier="MISS"]::before {
+  content: "🐰";
+  position: absolute;
+  bottom: 4px;
+  left: 5px;
+  font-size: clamp(26px, 4vw, 48px);
+  line-height: 1;
+  pointer-events: none;
+}
+#seasonal[data-themes~="easter"] + .app-shell .pad-button[data-modifier="TRIPLE"]::before,
+#seasonal[data-themes~="easter"] + .app-shell .pad-button[data-modifier="TRIPLE"]::after,
+#seasonal[data-themes~="easter"] + .app-shell .remaining-box::before {
+  content: "🌷🌼";
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  font-size: 15px;
+  line-height: 1;
+  pointer-events: none;
+}
+#seasonal[data-themes~="easter"] + .app-shell .pad-button[data-modifier="TRIPLE"]::after {
+  left: auto;
+  right: 4px;
+  content: "🌼🌷";
+}
+
+#seasonal[data-themes="halloween"] + .app-shell .pad-button[data-modifier="MISS"] { position: relative; }
+#seasonal[data-themes="snow"] + .app-shell .pad-button[data-modifier="MISS"] {
+  position: relative;
+}
+#seasonal[data-themes="snow"] + .app-shell .pad-button[data-modifier="MISS"]::before {
+  content: "☃️";
+  position: absolute;
+  bottom: 3px;
+  left: 5px;
+  font-size: 44px;
+  line-height: 1;
+  pointer-events: none;
+}
+#seasonal[data-themes~="christmas"] + .app-shell .pad-button[data-segment="11"]::before {
+  font-size: 18px;
+}
