@@ -6,6 +6,12 @@ Vereinsdaten eintragen. GitHub Actions übernimmt nach einem Merge in main
 alle Einträge nach der höchsten bereits veröffentlichten regulären Release-Version bis zur aktuellen
 Version. Ein Tag allein gilt nicht als veröffentlichtes Release.
 
+## 20261226-04
+
+- Winter, Weihnachten, Silvester, Ostern und Halloween wechseln automatisch nach dem lokalen Kalender. Weihnachten endet am 27. Dezember. Ab dem 28. Dezember begleiten Feuerwerke den Schnee.
+- Saisonale Motive schmücken die Punkteingabe. Die Schneedecke wächst mit der Zeit. Das Hauptmenü bleibt frei von festen Motiven.
+- Die Thekenabrechnung zeigt oben rechts die Summe aller Getränkebeträge des Abends einschließlich der Gäste.
+
 ## 20261224-02
 
 - Bereits ausgewählte Turnierspiele werden auch bei ungespeicherten manuellen Eingaben automatisch gesperrt, wenn ein Teilnehmer auf einem anderen Board spielt. Der Entwurf bleibt erhalten.
